@@ -32,6 +32,15 @@ Sie läuft komplett offline, und alle Daten bleiben auf deinem Gerät.
 - **Statistik-Seite** mit Wochen-Diagrammen und den neuen Rekorden
 - **Wochenziele** und eine 🔥 **Serie** (Wochen in Folge mit erreichtem Ziel)
 
+## Funktionen (Phase 3)
+- **Aufwärmsätze berechnen** aus dem Arbeitsgewicht (leere Stange, 40/60/80 %)
+- **Muskel-Heatmap** (vorne/hinten) nach Sätzen pro Woche
+- **Programmvorlagen**: Ganzkörper A/B, Kraft für Läufer, Oberkörper/Unterkörper, Push/Pull/Beine, 5×5
+- **Hybrid-Wochenvorlagen**, die Gym und Laufen sinnvoll über die Woche verteilen
+- **Intervall-Trainer** mit Countdown, Tönen und Sprachansagen
+- **Wetter beim Lauf** über Open-Meteo (Stadt oder Standort)
+- **Körpergewicht** mit Verlauf
+
 ## Technik
 Reines HTML, CSS und JavaScript (ES-Module) ohne Build-Schritt. Die Daten liegen in IndexedDB,
 ein Service Worker sorgt für den Offline-Betrieb.

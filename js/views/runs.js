@@ -1,10 +1,11 @@
 // Laufen: Liste + Lauf eintragen/bearbeiten
 import { D, save, sortRuns, RUN_TYPES, fmtDist, fmtPace, dFromDisp, dToDisp, dUnit } from '../store.js';
-import { go } from '../router.js';
+import { go, rerender } from '../router.js';
 import { confirmDlg, toast, pageHead, ICON_CHEVRON } from '../ui.js';
 import { esc, uid, dayKey, fmtDate, fmtDur, monthKey, fmtMonth, weekStart, fmtNum, pad } from '../util.js';
 import { bestTimes, RACE_DISTS, lastWeeks } from '../stats.js';
 import { barChart } from '../chart.js';
+import { fetchWeather, weatherOn, weatherShort, weatherLong } from '../weather.js';
 
 // "5:10", "510" oder "5" -> Sekunden
 export function parseClock(v) {
@@ -70,7 +71,10 @@ export function runsView(root) {
       <div><b>${fmtDist(sumKm(D.runs.filter((r) => monthKey(r.date) === mk)))}</b><span>Dieser Monat</span></div>
       <div><b>${fmtDist(sumKm(D.runs.filter((r) => r.date.startsWith(yk))))}</b><span>${yk}</span></div>
     </div>
-    <a class="btn primary block run-accent" href="#/run/new">+ Lauf eintragen</a>
+    <div class="row gap">
+      <a class="btn primary grow run-accent" href="#/run/new">+ Lauf eintragen</a>
+      <a class="btn secondary grow" href="#/interval">⏱ Intervalle</a>
+    </div>
     ${D.runs.length ? `<h3 class="group">Kilometer pro Woche</h3><section class="card"><div class="chart-host"></div></section>` : ''}
     ${bestTimesCard()}
     ${[...byMonth].map(([k, runs]) => `
@@ -84,7 +88,7 @@ export function runItem(r) {
   return `<a class="card act-item run" href="#/run/${r.id}">
     <div class="grow">
       <div class="row gap-s"><b>${fmtDist(r.distance)}</b>${runTypeBadge(r.type)}</div>
-      <span class="muted small">${fmtDate(r.date)} · ${fmtDur(r.duration)} · ${fmtPace(r.distance, r.duration)}</span>
+      <span class="muted small">${fmtDate(r.date)} · ${fmtDur(r.duration)} · ${fmtPace(r.distance, r.duration)}${r.weather ? ' · ' + weatherShort(r.weather) : ''}</span>
     </div>${ICON_CHEVRON}</a>`;
 }
 
@@ -95,7 +99,9 @@ export function runEditView(root, id, presetType) {
   if (isNew) {
     if (!draft || draft.id !== 'new') {
       const n = new Date();
-      draft = { id: 'new', date: dayKey(n), time: `${pad(n.getHours())}:${pad(n.getMinutes())}`, distance: null, duration: null, type: RUN_TYPES[presetType] ? presetType : 'easy', notes: '' };
+      const pre = Number(sessionStorage.getItem('fa:prefillDur')) || null;
+      sessionStorage.removeItem('fa:prefillDur');
+      draft = { id: 'new', date: dayKey(n), time: `${pad(n.getHours())}:${pad(n.getMinutes())}`, distance: null, duration: pre, type: RUN_TYPES[presetType] ? presetType : 'easy', notes: '' };
     }
   } else {
     const r = D.runs.find((x) => x.id === id);
@@ -128,6 +134,7 @@ export function runEditView(root, id, presetType) {
       </div>
       <div class="pace-out">Pace: <b>${fmtPace(r.distance, r.duration)}</b></div>
       <div class="field"><span>Splits (optional)</span><div class="splits"></div></div>
+      <div class="field"><span>Wetter</span><div class="weather-box"></div></div>
       <label class="field"><span>Notizen</span><textarea class="input" data-f="notes" rows="3" placeholder="Wie lief’s? Strecke, Gefühl, Wetter…">${esc(r.notes || '')}</textarea></label>
     </section>
     ${isNew ? '' : '<button class="btn ghost danger-text block" data-act="del">Lauf löschen</button>'}`;
@@ -172,11 +179,37 @@ export function runEditView(root, id, presetType) {
   };
   drawSplits();
 
+  const drawWeather = (loading = false) => {
+    const el = root.querySelector('.weather-box');
+    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
+    if (r.weather) {
+      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
+    } else if (weatherOn()) {
+      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
+    } else {
+      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
+    }
+  };
+  drawWeather();
+
   root.addEventListener('change', (e) => {
     if (e.target.dataset.f !== 'split') return;
     const i = Number(e.target.closest('[data-i]').dataset.i);
     r.splits[i] = parseClock(e.target.value);
     drawSplits();
+
+  const drawWeather = (loading = false) => {
+    const el = root.querySelector('.weather-box');
+    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
+    if (r.weather) {
+      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
+    } else if (weatherOn()) {
+      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
+    } else {
+      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
+    }
+  };
+  drawWeather();
   });
 
   root.addEventListener('input', (e) => {
@@ -201,20 +234,67 @@ export function runEditView(root, id, presetType) {
     }
     const t = e.target.closest('[data-act]');
     if (!t) return;
-    if (t.dataset.act === 'gen-splits') {
+    if (t.dataset.act === 'weather') {
+      drawWeather(true);
+      try {
+        r.weather = await fetchWeather(r.date, r.time);
+      } catch (err) {
+        toast(err.message || 'Wetter konnte nicht geladen werden');
+      }
+      drawWeather();
+    } else if (t.dataset.act === 'gen-splits') {
       if (!r.distance) { toast('Bitte zuerst die Distanz eintragen'); return; }
       const n = Math.min(100, Math.ceil(dToDisp(r.distance) - 1e-6));
       r.splits = Array.from({ length: n }, () => null);
       r.splitUnit = dUnit();
       drawSplits();
+
+  const drawWeather = (loading = false) => {
+    const el = root.querySelector('.weather-box');
+    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
+    if (r.weather) {
+      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
+    } else if (weatherOn()) {
+      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
+    } else {
+      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
+    }
+  };
+  drawWeather();
       root.querySelector('[data-f=split]')?.focus();
     } else if (t.dataset.act === 'add-split') {
       r.splits.push(null);
       drawSplits();
+
+  const drawWeather = (loading = false) => {
+    const el = root.querySelector('.weather-box');
+    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
+    if (r.weather) {
+      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
+    } else if (weatherOn()) {
+      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
+    } else {
+      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
+    }
+  };
+  drawWeather();
     } else if (t.dataset.act === 'clear-splits') {
       delete r.splits;
       delete r.splitUnit;
       drawSplits();
+
+  const drawWeather = (loading = false) => {
+    const el = root.querySelector('.weather-box');
+    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
+    if (r.weather) {
+      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
+    } else if (weatherOn()) {
+      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
+    } else {
+      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
+    }
+  };
+  drawWeather();
     } else if (t.dataset.act === 'save') {
       if (!r.date) { toast('Bitte ein Datum wählen'); return; }
       if (!r.distance || r.distance <= 0) { toast('Bitte die Distanz eintragen'); return; }
@@ -227,6 +307,13 @@ export function runEditView(root, id, presetType) {
       else D.runs[D.runs.findIndex((x) => x.id === id)] = saved;
       const after = bestTimes(D.runs);
       const newPR = RACE_DISTS.find(([d]) => after.get(d)?.run.id === saved.id && (!before.get(d) || after.get(d).time < before.get(d).time - 0.5) && before.get(d));
+      if (!saved.weather && weatherOn()) {
+        // im Hintergrund nachladen, Speichern wartet nicht darauf
+        fetchWeather(saved.date, saved.time).then((w) => {
+          const run = D.runs.find((x) => x.id === saved.id);
+          if (run && !run.weather) { run.weather = w; save(); if (location.hash === '#/runs') rerender(); }
+        }).catch(() => {});
+      }
       if (newPR) toast(`🏆 Neue Bestzeit über ${newPR[1]}!`, 3200);
       else if (isNew) toast('Lauf gespeichert 🏃');
       draft = null;

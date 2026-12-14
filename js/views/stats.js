@@ -6,6 +6,9 @@ import { pageHead, sheet, toast } from '../ui.js';
 import { barChart } from '../chart.js';
 import { goals, hasGoals, weekBuckets, streak, lastWeeks, setsPerMuscle, computePRs, weekKey } from '../stats.js';
 import { weeklyKmChart } from './runs.js';
+import { heatmap } from '../heatmap.js';
+import { latestBody } from './body.js';
+import { ICON_CHEVRON } from '../ui.js';
 import { esc, dayKey, addDays, weekStart, fmtDate, fmtNum, parseNum } from '../util.js';
 
 function bar(label, cur, goal, unit, cls) {
@@ -97,6 +100,7 @@ export function statsView(root) {
         <button class="${muscleRange === 'week' ? 'on' : ''}" data-range="week">Diese Woche</button>
         <button class="${muscleRange === '4w' ? 'on' : ''}" data-range="4w">Ø letzte 4 Wochen</button>
       </div>
+      <div class="hm-host"></div>
       ${rows.length ? `<div class="hbars">${rows.map(([m, v]) => `
         <div class="hbar-row"><span class="hbar-label">${esc(m)}</span>
           <div class="hbar-track"><div class="hbar-zone" style="left:${(10 / maxSets) * 100}%;width:${(10 / maxSets) * 100}%"></div><div class="hbar" style="width:${(v / maxSets) * 100}%"></div></div>
@@ -105,6 +109,11 @@ export function statsView(root) {
         : '<p class="empty small">In diesem Zeitraum noch keine Sätze.</p>'}
       ${untrained.length && rows.length ? `<p class="small"><span class="muted">Nicht trainiert:</span> ${untrained.map(esc).join(', ')}</p>` : ''}
     </section>
+
+    <a class="card act-item" href="#/body">
+      <span class="act-icon gym">⚖️</span>
+      <div class="grow"><b>Körpergewicht</b><span class="muted small">${latestBody() ? `${fmtW(latestBody().w, true)} · ${fmtDate(latestBody().date)}` : 'Noch nicht eingetragen'}</span></div>${ICON_CHEVRON}
+    </a>
 
     <h3 class="group">Gym-Einheiten pro Woche</h3>
     <section class="card"><div class="chart-host" data-chart="gym"></div></section>
@@ -127,6 +136,7 @@ export function statsView(root) {
       <div><b>${fmtDist(totalKm)}</b><span>gelaufen</span></div>
     </section>`;
 
+  heatmap(root.querySelector('.hm-host'), new Map(MUSCLES.map((m) => [m, (msets.get(m) || 0) / div])));
   const weeks = lastWeeks(12, buckets);
   barChart(root.querySelector('[data-chart=gym]'), weeks.map((w, i) => ({
     label: `${w.start.getDate()}.${w.start.getMonth() + 1}.`,

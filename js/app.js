@@ -10,6 +10,8 @@ import { activeWorkoutView, workoutDetailView, workoutEditView } from './views/w
 import { runsView, runEditView } from './views/runs.js';
 import { settingsView } from './views/settings.js';
 import { statsView } from './views/stats.js';
+import { bodyView } from './views/body.js';
+import { intervalView } from './views/interval.js';
 
 route(/^#?\/?$/, homeView, 'home');
 route(/^#\/calendar$/, calendarView, 'calendar');
@@ -26,6 +28,8 @@ route(/^#\/runs$/, runsView, 'runs');
 route(/^#\/run\/([^/]+)(?:\/([a-z]+))?$/, runEditView, 'runs');
 route(/^#\/more$/, settingsView, 'more');
 route(/^#\/stats$/, statsView, 'home');
+route(/^#\/body$/, bodyView, 'home');
+route(/^#\/interval$/, intervalView, 'runs');
 
 async function start() {
   await load();

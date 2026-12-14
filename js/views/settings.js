@@ -4,9 +4,10 @@ import { rerender } from '../router.js';
 import { confirmDlg, toast, shareFile, ICON_CHEVRON } from '../ui.js';
 import { applyTheme } from '../theme.js';
 import { editGoals } from './stats.js';
+import { geocode } from '../weather.js';
 import { esc, dayKey, fmtTime, fmtNum } from '../util.js';
 
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.2.0';
 
 function seg(name, value, options) {
   return `<div class="seg small">${options.map(([v, l]) => `<button class="${v === value ? 'on' : ''}" data-set="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -17,6 +18,8 @@ const csvCell = (v) => {
   return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const csv = (rows) => '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\n');
+
+let cityResults = [];
 
 export function settingsView(root) {
   const s = D.settings;
@@ -51,6 +54,16 @@ export function settingsView(root) {
       <a class="set-line-row link" href="#/stats"><span>Statistik & Rekorde</span>${ICON_CHEVRON}</a>
     </section>
 
+    <h3 class="group">Wetter beim Lauf</h3>
+    <section class="card settings">
+      <div class="set-line-row"><span>Ort</span>${seg('wmode', s.weather.mode, [['off', 'Aus'], ['gps', 'Standort'], ['city', 'Stadt']])}</div>
+      ${s.weather.mode === 'city' ? `
+        <p class="small">${s.weather.name ? `📍 <b>${esc(s.weather.name)}</b>` : '<span class="muted">Noch keine Stadt gewählt</span>'}</p>
+        <div class="row gap"><input class="input grow" data-f="city" placeholder="Stadt suchen …" autocomplete="off"><button class="btn secondary sm" data-act="city-search">Suchen</button></div>
+        <div class="list city-results"></div>` : ''}
+      <p class="muted small">${s.weather.mode === 'gps' ? 'Beim Laden fragt das iPhone nach deinem Standort. ' : ''}Das Wetter kommt vom kostenlosen Dienst Open-Meteo; dafür wird der ungefähre Ort an ihn gesendet.</p>
+    </section>
+
     <h3 class="group">Deine Daten</h3>
     <section class="card settings">
       <p class="muted small">Alle Daten liegen nur auf diesem iPhone. Mach ab und zu ein Backup (z.&nbsp;B. in iCloud Drive über „In Dateien sichern“).</p>
@@ -69,6 +82,21 @@ export function settingsView(root) {
 
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-set]');
+    if (b && b.dataset.set === 'wmode') {
+      s.weather = { ...s.weather, mode: b.dataset.v };
+      save();
+      rerender();
+      return;
+    }
+    const city = e.target.closest('[data-city]');
+    if (city) {
+      const c = cityResults[Number(city.dataset.city)];
+      s.weather = { mode: 'city', name: c.name + (c.region ? `, ${c.region}` : ''), lat: c.lat, lon: c.lon };
+      save();
+      toast(`Ort: ${c.name}`);
+      rerender();
+      return;
+    }
     if (b) {
       s[b.dataset.set] = b.dataset.v;
       save();
@@ -80,7 +108,20 @@ export function settingsView(root) {
     if (!t) return;
     const act = t.dataset.act;
     const stamp = dayKey();
-    if (act === 'goals') {
+    if (act === 'city-search') {
+      const q = root.querySelector('[data-f=city]').value.trim();
+      if (!q) return;
+      const box = root.querySelector('.city-results');
+      box.innerHTML = '<p class="muted small">Suche …</p>';
+      try {
+        cityResults = await geocode(q);
+        box.innerHTML = cityResults.length
+          ? cityResults.map((c, i) => `<button class="list-item" data-city="${i}"><span>${esc(c.name)}</span><span class="muted small">${esc(c.region)}</span></button>`).join('')
+          : '<p class="muted small">Nichts gefunden.</p>';
+      } catch {
+        box.innerHTML = '<p class="muted small">Suche fehlgeschlagen – bist du online?</p>';
+      }
+    } else if (act === 'goals') {
       editGoals();
     } else if (act === 'backup') {
       await flush();
@@ -109,6 +150,10 @@ export function settingsView(root) {
       toast('Alle Daten gelöscht');
       rerender();
     }
+  });
+
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.dataset.f === 'city') root.querySelector('[data-act=city-search]').click();
   });
 
   root.addEventListener('change', async (e) => {

@@ -33,11 +33,13 @@ export function defaultData() {
       // { kind: 'gym', planId, dayId } | { kind: 'run', runType }
       schedule: [[], [], [], [], [], [], []],
       goals: { gym: 0, runs: 0, km: 0 },
+      weather: { mode: 'off' },
     },
     customExercises: [],
     plans: [],
     workouts: [],
     runs: [],
+    body: [],
     active: null,
   };
 }
@@ -49,7 +51,8 @@ function migrate(d) {
   d.settings = { ...def.settings, ...(d.settings || {}) };
   if (!Array.isArray(d.settings.schedule) || d.settings.schedule.length !== 7) d.settings.schedule = def.settings.schedule;
   d.settings.goals = { ...def.settings.goals, ...(d.settings.goals || {}) };
-  for (const k of ['customExercises', 'plans', 'workouts', 'runs']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!d.settings.weather) d.settings.weather = { mode: 'off' };
+  for (const k of ['customExercises', 'plans', 'workouts', 'runs', 'body']) if (!Array.isArray(d[k])) d[k] = [];
   if (d.active === undefined) d.active = null;
   d.version = SCHEMA_VERSION;
   return d;

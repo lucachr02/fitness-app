@@ -1,6 +1,8 @@
 // Gym-Tab: Pläne, Verlauf, Übungen
 import { D, save, plan, exercise, exerciseHistory, workoutVolume, workoutDuration, fmtW, fmtVolume, wToDisp } from '../store.js';
 import { bestsFor, exerciseSeries } from '../stats.js';
+import { PROGRAMS, createPlanFromProgram } from '../templates.js';
+import { toast } from '../ui.js';
 import { lineChart } from '../chart.js';
 import { go, rerender } from '../router.js';
 import { startWorkout, newPastWorkout } from './workout.js';
@@ -41,14 +43,23 @@ export function plansView(root) {
             <button class="btn primary sm" data-act="start" data-plan="${p.id}" data-day="${d.id}" ${d.exercises.length ? '' : 'disabled'}>Start</button>
           </div>`).join('')}
       </section>`).join('')}
-    <button class="btn secondary block" data-act="new-plan">+ Neuer Plan</button>`;
+    <div class="row gap">
+      <button class="btn secondary grow" data-act="new-plan">+ Neuer Plan</button>
+      <button class="btn secondary grow" data-act="template">📋 Vorlage</button>
+    </div>`;
 
-  root.addEventListener('click', (e) => {
+  root.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-act]');
     if (!t) return;
     if (t.dataset.act === 'free') startWorkout();
     else if (t.dataset.act === 'start') startWorkout(t.dataset.plan, t.dataset.day);
-    else if (t.dataset.act === 'new-plan') {
+    else if (t.dataset.act === 'template') {
+      const pid = await actionSheet('Programmvorlage', PROGRAMS.map((p) => ({ label: p.name, sub: p.desc, value: p.id })));
+      if (!pid) return;
+      const plan = createPlanFromProgram(pid);
+      toast(`„${plan.name}“ angelegt – du kannst alles anpassen`);
+      go(`#/plan/${plan.id}`);
+    } else if (t.dataset.act === 'new-plan') {
       const p = { id: uid(), name: 'Mein Plan', days: [{ id: uid(), name: 'Tag A', exercises: [] }] };
       D.plans.push(p);
       save();

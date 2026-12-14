@@ -5,6 +5,8 @@ import { actionSheet, pageHead, ICON_CHEVRON, ICON_DUMBBELL, ICON_RUN } from '..
 import { esc, dayKey, fromKey, addDays, weekStart, weekdayIdx, WD_SHORT, WD_LONG, MONTHS, fmtDate, fmtDurShort, fmtDur } from '../util.js';
 import { startWorkout } from './workout.js';
 import { runTypeBadge } from './runs.js';
+import { WEEK_TEMPLATES, PROGRAMS, applyWeekTemplate } from '../templates.js';
+import { confirmDlg, toast } from '../ui.js';
 
 let monthOffset = 0;
 let selected = dayKey();
@@ -121,6 +123,7 @@ export function scheduleView(root) {
     root.innerHTML = `
       ${pageHead('Wochenplan', { backHref: '#/calendar' })}
       <p class="muted">Leg fest, was an welchem Wochentag ansteht. Das erscheint dann auf der Startseite und im Kalender.</p>
+      <button class="btn secondary block" data-act="week-template">📋 Hybrid-Wochenvorlage anwenden</button>
       ${WD_LONG.map((name, i) => `
         <section class="card sched-day">
           <div class="card-head"><h3>${name}</h3><button class="btn link" data-add="${i}">+ Hinzufügen</button></div>
@@ -131,6 +134,26 @@ export function scheduleView(root) {
   };
   draw();
   root.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-act=week-template]')) {
+      const tid = await actionSheet('Wochenvorlage', WEEK_TEMPLATES.map((t) => ({ label: t.name, sub: t.desc, value: t.id })));
+      if (!tid) return;
+      const tpl = WEEK_TEMPLATES.find((t) => t.id === tid);
+      const rec = PROGRAMS.find((p) => p.id === tpl.program);
+      let plan = null;
+      if (D.plans.length) {
+        const v = await actionSheet('Welcher Trainingsplan?', [
+          { label: `Neu: „${rec.name}“ anlegen`, sub: 'Empfohlen für diese Vorlage', value: '__new' },
+          ...D.plans.map((p) => ({ label: p.name, sub: `${p.days.length} Trainingstage, werden der Reihe nach verteilt`, value: p.id })),
+        ]);
+        if (!v) return;
+        if (v !== '__new') plan = D.plans.find((p) => p.id === v);
+      }
+      if (sch.some((d) => d.length) && !(await confirmDlg('Deinen aktuellen Wochenplan ersetzen?', { ok: 'Ersetzen' }))) return;
+      const used = applyWeekTemplate(tid, plan);
+      toast(plan ? 'Wochenplan angelegt' : `Wochenplan + Plan „${used.name}“ angelegt`);
+      rerender();
+      return;
+    }
     const rm = e.target.closest('[data-rm]');
     if (rm) {
       const [i, j] = rm.dataset.rm.split(':').map(Number);

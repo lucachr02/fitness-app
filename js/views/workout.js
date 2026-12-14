@@ -12,6 +12,26 @@ import { esc, uid, clone, fmtDur, fmtDurShort, fmtDate, fmtTime, dayKey, vibrate
 
 const newSet = (type = 'n') => ({ w: null, r: null, type, done: false });
 
+// Aufwärmsätze aus dem Arbeitsgewicht: (leere Stange,) 40 %, 60 %, 80 %
+export function warmupSets(workKg, equipment) {
+  const LB = 0.45359237;
+  const lbs = wUnit() === 'lbs';
+  const step = equipment === 'Kurzhantel' ? (lbs ? 5 * LB : 2)
+    : equipment === 'Maschine' || equipment === 'Kabelzug' ? (lbs ? 10 * LB : 5)
+    : lbs ? 5 * LB : 2.5;
+  const round = (v) => Math.max(step, Math.round(v / step) * step);
+  const out = [];
+  if (equipment === 'Langhantel' || equipment === 'SZ-Stange') {
+    const bar = equipment === 'SZ-Stange' ? (lbs ? 25 * LB : 10) : lbs ? 45 * LB : 20;
+    if (workKg >= bar * 1.6) out.push({ w: bar, r: 10 });
+  }
+  for (const [pct, r] of [[0.4, 8], [0.6, 5], [0.8, 3]]) {
+    const w = round(workKg * pct);
+    if (w < workKg - 1e-6 && (!out.length || w > out[out.length - 1].w + 1e-6)) out.push({ w, r });
+  }
+  return out;
+}
+
 export async function startWorkout(planId = null, dayId = null) {
   if (D.active) {
     const ok = await confirmDlg('Es läuft schon ein Workout. Möchtest du es fortsetzen?', { ok: 'Fortsetzen' });
@@ -182,6 +202,7 @@ function editor(root, w, live) {
     } else if (act === 'ex-menu') {
       const exs = w.exercises;
       const v = await actionSheet(exercise(exs[ei].exerciseId).name, [
+        { label: 'Aufwärmsätze berechnen', sub: 'aus dem Gewicht des ersten Arbeitssatzes', value: 'calc-warm' },
         { label: 'Aufwärmsatz hinzufügen', value: 'warm' },
         ...(ei > 0 ? [{ label: 'Nach oben', value: 'up' }] : []),
         ...(ei < exs.length - 1 ? [{ label: 'Nach unten', value: 'down' }] : []),
@@ -189,7 +210,19 @@ function editor(root, w, live) {
         { label: 'Übung entfernen', value: 'del', danger: true },
       ]);
       if (!v) return;
-      if (v === 'warm') {
+      if (v === 'calc-warm') {
+        const sets = exs[ei].sets;
+        const wi = sets.findIndex((s) => s.type !== 'w');
+        let workKg = wi >= 0 ? sets[wi].w : null;
+        if (workKg == null && wi >= 0) {
+          const ph = root.querySelector(`.set-row[data-ei="${ei}"][data-si="${wi}"] [data-f=w]`)?.placeholder;
+          workKg = ph ? wFromDisp(ph) : null;
+        }
+        if (!workKg) { toast('Trag zuerst das Gewicht für den ersten Arbeitssatz ein'); return; }
+        const ws = warmupSets(workKg, exercise(exs[ei].exerciseId).equipment);
+        if (!ws.length) { toast('Bei diesem Gewicht sind keine Aufwärmsätze nötig'); return; }
+        exs[ei].sets = [...ws.map((x) => ({ ...newSet('w'), w: x.w, r: x.r })), ...sets.filter((s) => s.type !== 'w' || s.done)];
+      } else if (v === 'warm') {
         const sets = exs[ei].sets;
         const idx = sets.findIndex((s) => s.type !== 'w');
         sets.splice(idx === -1 ? sets.length : idx, 0, newSet('w'));

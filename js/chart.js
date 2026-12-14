@@ -91,6 +91,7 @@ export function barChart(el, bars, { color = 'var(--gym)', fmt = String, height 
   const pad = { l: 36, r: 8, t: 16, b: 24 };
   let max = Math.max(...bars.map((b) => b.value), 0);
   if (integer) max = Math.max(max, 3);
+  else if (!max) max = 10;
   const ticks = niceTicks(0, max || 1, 3);
   const top = ticks[ticks.length - 1];
   const Y = (v) => pad.t + (1 - v / top) * (height - pad.t - pad.b);

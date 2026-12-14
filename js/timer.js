@@ -18,13 +18,14 @@ function unlockAudio() {
 document.addEventListener('touchend', unlockAudio, { passive: true });
 document.addEventListener('click', unlockAudio);
 
-function beep() {
+export function beep(count = 3, freq = 880) {
+  unlockAudio();
   if (!audioCtx) return;
   const t0 = audioCtx.currentTime;
-  [0, 0.25, 0.5].forEach((dt, i) => {
+  [0, 0.25, 0.5].slice(0, count).forEach((dt, i) => {
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
-    o.frequency.value = i === 2 ? 1175 : 880;
+    o.frequency.value = count === 3 && i === 2 ? 1175 : freq;
     g.gain.setValueAtTime(0.0001, t0 + dt);
     g.gain.exponentialRampToValueAtTime(0.4, t0 + dt + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.18);
