@@ -9,6 +9,7 @@ import { plansView, planEditView, gymHistoryView, exercisesView, exerciseDetailV
 import { activeWorkoutView, workoutDetailView, workoutEditView } from './views/workout.js';
 import { runsView, runEditView } from './views/runs.js';
 import { settingsView } from './views/settings.js';
+import { statsView } from './views/stats.js';
 
 route(/^#?\/?$/, homeView, 'home');
 route(/^#\/calendar$/, calendarView, 'calendar');
@@ -24,6 +25,7 @@ route(/^#\/workout\/([^/]+)$/, workoutDetailView, 'gym');
 route(/^#\/runs$/, runsView, 'runs');
 route(/^#\/run\/([^/]+)(?:\/([a-z]+))?$/, runEditView, 'runs');
 route(/^#\/more$/, settingsView, 'more');
+route(/^#\/stats$/, statsView, 'home');
 
 async function start() {
   await load();

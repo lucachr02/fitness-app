@@ -7,6 +7,7 @@ import { go } from '../router.js';
 import { pickExercise } from './picker.js';
 import { startRest, stopRest } from '../timer.js';
 import { actionSheet, confirmDlg, toast, pageHead, ICON_CHECK, ICON_DOTS } from '../ui.js';
+import { computePRs, checkPR, overloadHint } from '../stats.js';
 import { esc, uid, clone, fmtDur, fmtDurShort, fmtDate, fmtTime, dayKey, vibrate } from '../util.js';
 
 const newSet = (type = 'n') => ({ w: null, r: null, type, done: false });
@@ -75,6 +76,7 @@ export function newPastWorkout() {
 }
 
 function editor(root, w, live) {
+  let prBests = null;
   const draw = () => {
     root.innerHTML = `
       ${pageHead(live ? 'Training' : w.isNew ? 'Nachtragen' : 'Bearbeiten', {
@@ -145,9 +147,21 @@ function editor(root, w, live) {
         if (!s.r) { toast('Bitte Wiederholungen eintragen'); inR.focus(); return; }
         s.done = true;
         vibrate(20);
-        if (live) startRest(D.settings.restSec);
+        if (live) {
+          startRest(D.settings.restSec);
+          const ex = w.exercises[ei];
+          if (!prBests) prBests = computePRs().bests;
+          const best = { ...(prBests.get(ex.exerciseId) || { w: 0, e1: 0, vol: 0 }) };
+          ex.sets.forEach((x, i) => { if (i < si && x.done) checkPR(x, best); });
+          const types = checkPR(s, best);
+          if (types.length) {
+            s.pr = true;
+            setTimeout(() => toast(`🏆 Neuer Rekord: ${exercise(ex.exerciseId).name} (${types.join(', ')})`, 3200), 50);
+          }
+        }
       } else {
         s.done = false;
+        delete s.pr;
       }
       persist();
       draw();
@@ -227,6 +241,7 @@ function editor(root, w, live) {
 function exerciseCard(w, e, ei, live) {
   const ex = exercise(e.exerciseId);
   const prev = lastSets(e.exerciseId, w.id, live ? null : w.date);
+  const hint = live ? overloadHint(e.exerciseId, e.target, w.id) : null;
   const counter = { warm: 0, work: 0 };
   let workN = 0;
   const rows = e.sets.map((s, si) => {
@@ -241,20 +256,25 @@ function exerciseCard(w, e, ei, live) {
     if (p) { phW = p.w != null ? fmtW(p.w) : ''; phR = p.r ?? ''; }
     else if (before && !warm && before.type !== 'w') { phW = before.w != null ? fmtW(before.w) : ''; phR = before.r ?? ''; }
     if (phR === '' && !warm) phR = targetRepsNum(e.target) ?? '';
+    if (hint && hint.kind === 'weight' && !warm) { phW = fmtW(hint.w); phR = hint.r; }
     const prevTxt = p ? `${p.w != null ? fmtW(p.w) : '0'} × ${p.r}` : e.target && !warm ? `Ziel ${esc(e.target)}` : '–';
     return `<div class="set-row ${s.done ? 'done' : ''}" data-ei="${ei}" data-si="${si}">
       <button class="set-type t-${s.type}" data-act="set-menu" aria-label="Satztyp">${label}</button>
       <span class="prev">${prevTxt}</span>
       <input class="input num" inputmode="decimal" data-f="w" value="${s.w != null ? fmtW(s.w) : ''}" placeholder="${esc(phW)}" aria-label="Gewicht">
       <input class="input num" inputmode="numeric" pattern="[0-9]*" data-f="r" value="${s.r ?? ''}" placeholder="${esc(String(phR))}" aria-label="Wiederholungen">
-      <button class="check ${s.done ? 'on' : ''}" data-act="toggle-done" aria-label="Satz erledigt">${ICON_CHECK}</button>
+      <button class="check ${s.done ? 'on' : ''} ${s.pr && s.done ? 'pr' : ''}" data-act="toggle-done" aria-label="Satz erledigt">${s.pr && s.done ? '🏆' : ICON_CHECK}</button>
     </div>`;
   }).join('');
+  const hintHtml = !hint ? '' : hint.kind === 'weight'
+    ? `<div class="hint-line">📈 <span>Letztes Mal alle Sätze geschafft – heute <b>${fmtW(hint.w, true)}</b> statt ${fmtW(hint.from, true)}</span></div>`
+    : `<div class="hint-line">📈 <span>${esc(hint.text)}</span></div>`;
   return `<section class="card ex-card" data-card="${ei}">
     <div class="ex-head">
       <a href="#/exercise/${esc(e.exerciseId)}" class="ex-title"><h3>${esc(ex.name)}</h3><span class="muted small">${esc(ex.muscle)}${e.target ? ' · Ziel ' + esc(e.target) + ' Wdh.' : ''}</span></a>
       <button class="icon-btn" data-act="ex-menu" aria-label="Optionen">${ICON_DOTS}</button>
     </div>
+    ${hintHtml}
     <div class="set-row head"><span>Satz</span><span>Vorher</span><span>${wUnit()}</span><span>Wdh.</span><span></span></div>
     ${rows}
     <button class="btn link" data-act="add-set">+ Satz</button>
@@ -308,23 +328,25 @@ export function workoutDetailView(root, id) {
     return;
   }
   const dur = workoutDuration(w);
+  const prMarks = computePRs().byWorkout.get(w.id) || new Map();
   root.innerHTML = `
     ${pageHead(w.name, { backHref: '#/gym/history' })}
+    ${prMarks.size ? `<div class="pr-banner">🏆 ${prMarks.size} ${prMarks.size === 1 ? 'neuer Rekord' : 'neue Rekorde'} in diesem Workout</div>` : ''}
     <p class="muted center">${fmtDate(w.date)} · ${fmtTime(w.date)} Uhr</p>
     <div class="stats3 card">
       <div><b>${dur ? fmtDurShort(dur) : '–'}</b><span>Dauer</span></div>
       <div><b>${fmtVolume(workoutVolume(w))}</b><span>Volumen</span></div>
       <div><b>${workoutSetCount(w)}</b><span>Sätze</span></div>
     </div>
-    ${w.exercises.map((e) => {
+    ${w.exercises.map((e, ei) => {
       const ex = exercise(e.exerciseId);
       let n = 0;
       return `<section class="card">
         <a class="ex-title" href="#/exercise/${esc(e.exerciseId)}"><h3>${esc(ex.name)}</h3><span class="muted small">${esc(ex.muscle)}</span></a>
-        <div class="set-list">${e.sets.map((s) => {
+        <div class="set-list">${e.sets.map((s, si) => {
           if (s.type !== 'w') n++;
           const label = s.type === 'w' ? 'W' : s.type === 'd' ? 'D' : s.type === 'f' ? 'F' : String(n);
-          return `<div class="set-line"><span class="set-type t-${s.type} sm">${label}</span><span>${s.w != null ? fmtW(s.w, true) : 'Körpergewicht'} × ${s.r}</span></div>`;
+          return `<div class="set-line"><span class="set-type t-${s.type} sm">${label}</span><span>${s.w != null ? fmtW(s.w, true) : 'Körpergewicht'} × ${s.r}</span>${prMarks.has(`${ei}:${si}`) ? `<span class="pr-tag">🏆 ${esc(prMarks.get(`${ei}:${si}`).join(' · '))}</span>` : ''}</div>`;
         }).join('')}</div>
       </section>`;
     }).join('')}

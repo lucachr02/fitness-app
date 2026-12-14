@@ -3,6 +3,45 @@ import { D, save, sortRuns, RUN_TYPES, fmtDist, fmtPace, dFromDisp, dToDisp, dUn
 import { go } from '../router.js';
 import { confirmDlg, toast, pageHead, ICON_CHEVRON } from '../ui.js';
 import { esc, uid, dayKey, fmtDate, fmtDur, monthKey, fmtMonth, weekStart, fmtNum, pad } from '../util.js';
+import { bestTimes, RACE_DISTS, lastWeeks } from '../stats.js';
+import { barChart } from '../chart.js';
+
+// "5:10", "510" oder "5" -> Sekunden
+export function parseClock(v) {
+  const t = String(v || '').trim();
+  if (!t) return null;
+  if (t.includes(':')) {
+    const parts = t.split(':').map((x) => parseInt(x, 10) || 0);
+    return parts.reduce((a, x) => a * 60 + x, 0) || null;
+  }
+  const n = parseInt(t.replace(/\D/g, ''), 10);
+  if (!n) return null;
+  if (t.replace(/\D/g, '').length <= 2) return n * 60;
+  return Math.floor(n / 100) * 60 + (n % 100);
+}
+
+export function weeklyKmChart(el, weeks = 12) {
+  const data = lastWeeks(weeks);
+  barChart(el, data.map((w, i) => ({
+    label: `${w.start.getDate()}.${w.start.getMonth() + 1}.`,
+    tip: `Woche ab ${fmtDate(dayKey(w.start))}`,
+    value: dToDisp(w.km),
+    hl: i === data.length - 1,
+  })), { color: 'var(--run)', fmt: (v, axis) => (axis ? fmtNum(v, 0) : `${fmtNum(v, 1)} ${dUnit()}`), labelEvery: 3 });
+}
+
+function bestTimesCard() {
+  const bt = bestTimes();
+  if (!bt.size) return '';
+  return `<h3 class="group">Bestzeiten</h3>
+    <section class="card list best-times">${RACE_DISTS.filter(([d]) => bt.has(d)).map(([d, label]) => {
+      const b = bt.get(d);
+      return `<a class="list-item row-item" href="#/run/${b.run.id}">
+        <span class="grow"><b>${label}</b><span class="muted small">${fmtDate(b.run.date)} · ${fmtPace(d, b.time)}</span></span>
+        <b class="time">${b.approx ? '≈ ' : ''}${fmtDur(b.time)}</b></a>`;
+    }).join('')}</section>
+    <p class="muted small">≈ = aus einem etwas längeren Lauf hochgerechnet. 1 km zählt auch aus km-Splits.</p>`;
+}
 
 export function runTypeBadge(type) {
   return `<span class="badge run-${esc(type)}">${esc(RUN_TYPES[type] || 'Lauf')}</span>`;
@@ -32,9 +71,13 @@ export function runsView(root) {
       <div><b>${fmtDist(sumKm(D.runs.filter((r) => r.date.startsWith(yk))))}</b><span>${yk}</span></div>
     </div>
     <a class="btn primary block run-accent" href="#/run/new">+ Lauf eintragen</a>
+    ${D.runs.length ? `<h3 class="group">Kilometer pro Woche</h3><section class="card"><div class="chart-host"></div></section>` : ''}
+    ${bestTimesCard()}
     ${[...byMonth].map(([k, runs]) => `
       <h3 class="group">${fmtMonth(k)} <span class="muted">· ${fmtDist(sumKm(runs))} · ${runs.length} ${runs.length === 1 ? 'Lauf' : 'Läufe'}</span></h3>
       ${runs.map(runItem).join('')}`).join('') || '<p class="empty">Noch keine Läufe eingetragen.</p>'}`;
+  const host = root.querySelector('.chart-host');
+  if (host) weeklyKmChart(host);
 }
 
 export function runItem(r) {
@@ -84,6 +127,7 @@ export function runEditView(root, id, presetType) {
         </div>
       </div>
       <div class="pace-out">Pace: <b>${fmtPace(r.distance, r.duration)}</b></div>
+      <div class="field"><span>Splits (optional)</span><div class="splits"></div></div>
       <label class="field"><span>Notizen</span><textarea class="input" data-f="notes" rows="3" placeholder="Wie lief’s? Strecke, Gefühl, Wetter…">${esc(r.notes || '')}</textarea></label>
     </section>
     ${isNew ? '' : '<button class="btn ghost danger-text block" data-act="del">Lauf löschen</button>'}`;
@@ -97,9 +141,47 @@ export function runEditView(root, id, presetType) {
     root.querySelector('.pace-out b').textContent = fmtPace(r.distance, r.duration);
   };
 
+  const splitDist = (i) => {
+    const total = dToDisp(r.distance || 0);
+    const full = Math.floor(total + 1e-6);
+    return i < full ? 1 : Math.max(0, total - full);
+  };
+  const drawSplits = () => {
+    const el = root.querySelector('.splits');
+    const sp = r.splits || [];
+    if (!sp.length) {
+      el.innerHTML = '<button class="btn link" data-act="gen-splits">+ Zeiten pro ' + (dUnit() === 'km' ? 'Kilometer' : 'Meile') + ' eintragen</button>';
+      return;
+    }
+    const unit = r.splitUnit || dUnit();
+    const vals = sp.map((t, i) => (t && splitDist(i) ? t / splitDist(i) : null));
+    const valid = vals.filter(Boolean);
+    const fastest = valid.length > 1 ? Math.min(...valid) : null;
+    const sum = sp.reduce((a, t) => a + (t || 0), 0);
+    el.innerHTML = sp.map((t, i) => {
+      const d = splitDist(i);
+      const label = d === 1 || !d ? `${unit === 'km' ? 'Km' : 'Meile'} ${i + 1}` : `${unit === 'km' ? 'Km' : 'Meile'} ${i + 1} (${fmtNum(d, 2)})`;
+      const pace = vals[i] ? `${Math.floor(Math.round(vals[i]) / 60)}:${pad(Math.round(vals[i]) % 60)} /${unit}` : '';
+      return `<div class="split-row ${vals[i] && vals[i] === fastest ? 'fast' : ''}" data-i="${i}">
+        <span class="muted">${label}</span>
+        <input class="input num" inputmode="numeric" data-f="split" value="${t ? fmtDur(t) : ''}" placeholder="5:00" aria-label="Zeit ${label}">
+        <span class="split-pace">${pace}${vals[i] && vals[i] === fastest ? ' ⚡' : ''}</span>
+      </div>`;
+    }).join('') + `<div class="split-sum muted small">Summe ${fmtDur(sum)}${r.duration ? (Math.abs(sum - r.duration) <= 2 ? ' ✓ passt zur Gesamtzeit' : ` · Gesamtzeit ${fmtDur(r.duration)}`) : ''}</div>
+      <div class="row gap"><button class="btn link" data-act="add-split">+ Split</button><button class="btn link danger-text" data-act="clear-splits">Splits entfernen</button></div>`;
+  };
+  drawSplits();
+
+  root.addEventListener('change', (e) => {
+    if (e.target.dataset.f !== 'split') return;
+    const i = Number(e.target.closest('[data-i]').dataset.i);
+    r.splits[i] = parseClock(e.target.value);
+    drawSplits();
+  });
+
   root.addEventListener('input', (e) => {
     const f = e.target.dataset.f;
-    if (!f) return;
+    if (!f || f === 'split') return;
     const v = e.target.value;
     if (f === 'date') r.date = v;
     else if (f === 'time') r.time = v;
@@ -107,6 +189,7 @@ export function runEditView(root, id, presetType) {
     else if (f === 'distance') r.distance = dFromDisp(v);
     else if (['h', 'm', 's'].includes(f)) r.duration = readDuration();
     updatePace();
+    if (r.splits && f !== 'notes') drawSplits();
   });
 
   root.addEventListener('click', async (e) => {
@@ -118,17 +201,34 @@ export function runEditView(root, id, presetType) {
     }
     const t = e.target.closest('[data-act]');
     if (!t) return;
-    if (t.dataset.act === 'save') {
+    if (t.dataset.act === 'gen-splits') {
+      if (!r.distance) { toast('Bitte zuerst die Distanz eintragen'); return; }
+      const n = Math.min(100, Math.ceil(dToDisp(r.distance) - 1e-6));
+      r.splits = Array.from({ length: n }, () => null);
+      r.splitUnit = dUnit();
+      drawSplits();
+      root.querySelector('[data-f=split]')?.focus();
+    } else if (t.dataset.act === 'add-split') {
+      r.splits.push(null);
+      drawSplits();
+    } else if (t.dataset.act === 'clear-splits') {
+      delete r.splits;
+      delete r.splitUnit;
+      drawSplits();
+    } else if (t.dataset.act === 'save') {
       if (!r.date) { toast('Bitte ein Datum wählen'); return; }
       if (!r.distance || r.distance <= 0) { toast('Bitte die Distanz eintragen'); return; }
       if (!r.duration) { toast('Bitte die Zeit eintragen'); return; }
-      if (isNew) {
-        D.runs.push({ ...r, id: uid() });
-        toast('Lauf gespeichert 🏃');
-      } else {
-        const i = D.runs.findIndex((x) => x.id === id);
-        D.runs[i] = { ...r };
-      }
+      if (r.splits && !r.splits.some(Boolean)) { delete r.splits; delete r.splitUnit; }
+      const others = D.runs.filter((x) => x.id !== id);
+      const before = bestTimes(others);
+      const saved = { ...r, id: isNew ? uid() : id };
+      if (isNew) D.runs.push(saved);
+      else D.runs[D.runs.findIndex((x) => x.id === id)] = saved;
+      const after = bestTimes(D.runs);
+      const newPR = RACE_DISTS.find(([d]) => after.get(d)?.run.id === saved.id && (!before.get(d) || after.get(d).time < before.get(d).time - 0.5) && before.get(d));
+      if (newPR) toast(`🏆 Neue Bestzeit über ${newPR[1]}!`, 3200);
+      else if (isNew) toast('Lauf gespeichert 🏃');
       draft = null;
       sortRuns();
       save();

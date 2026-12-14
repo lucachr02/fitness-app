@@ -1,5 +1,7 @@
 // Gym-Tab: Pläne, Verlauf, Übungen
-import { D, save, plan, exercise, exerciseHistory, workoutVolume, workoutDuration, fmtW, fmtVolume } from '../store.js';
+import { D, save, plan, exercise, exerciseHistory, workoutVolume, workoutDuration, fmtW, fmtVolume, wToDisp } from '../store.js';
+import { bestsFor, exerciseSeries } from '../stats.js';
+import { lineChart } from '../chart.js';
 import { go, rerender } from '../router.js';
 import { startWorkout, newPastWorkout } from './workout.js';
 import { pickExercise, createExercise, exerciseListHtml, filterExercises, muscleChips } from './picker.js';
@@ -212,19 +214,30 @@ export function exercisesView(root) {
   });
 }
 
+let detailMetric = 'e1';
+
 export function exerciseDetailView(root, id) {
   const ex = exercise(id);
   const hist = exerciseHistory(id);
-  let best = null;
-  for (const h of hist) for (const s of h.sets) if (s.type !== 'w' && s.w != null && (!best || s.w > best.w || (s.w === best.w && s.r > best.r))) best = s;
+  const b = bestsFor(id);
+  const series = exerciseSeries(id);
+  const metrics = { e1: 'Geschätztes 1RM', w: 'Max. Gewicht', vol: 'Volumen' };
   root.innerHTML = `
     ${pageHead(ex.name, { backHref: '#/gym/exercises' })}
     <p class="muted center">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</p>
+    <h3 class="group">Rekorde</h3>
     <div class="stats3 card">
-      <div><b>${hist.length}</b><span>Einheiten</span></div>
-      <div><b>${best ? fmtW(best.w, true) : '–'}</b><span>Schwerster Satz</span></div>
-      <div><b>${best ? best.r : '–'}</b><span>Wdh. dabei</span></div>
+      <div><b>${b.e1 ? fmtW(b.e1, true) : '–'}</b><span>Geschätztes 1RM</span></div>
+      <div><b>${b.wSet ? fmtW(b.w, true) : '–'}</b><span>Max. Gewicht${b.wSet ? ` (${b.wSet.r} Wdh.)` : ''}</span></div>
+      <div><b>${b.vol ? fmtVolume(b.vol) : '–'}</b><span>Bester Satz</span></div>
     </div>
+    ${series.length ? `
+      <h3 class="group">Fortschritt</h3>
+      <section class="card">
+        <div class="seg small full">${Object.entries(metrics).map(([k, l]) => `<button class="${k === detailMetric ? 'on' : ''}" data-metric="${k}">${l}</button>`).join('')}</div>
+        <div class="chart-host"></div>
+        <p class="muted small">${series.length} ${series.length === 1 ? 'Einheit' : 'Einheiten'} · Antippen für Details${detailMetric === 'e1' ? ' · 1RM geschätzt nach Epley' : ''}</p>
+      </section>` : ''}
     <h3 class="group">Verlauf</h3>
     ${hist.length ? hist.slice(0, 30).map((h) => `
       <a class="card act-item" href="#/workout/${h.workout.id}">
@@ -235,7 +248,16 @@ export function exerciseDetailView(root, id) {
     ${ex.custom ? `<div class="row gap">
       <button class="btn secondary grow" data-act="edit">Bearbeiten</button>
       <button class="btn ghost danger-text grow" data-act="del">Löschen</button></div>` : ''}`;
+  const host = root.querySelector('.chart-host');
+  if (host) {
+    lineChart(host, series.map((p) => ({ x: new Date(p.date), y: p[detailMetric], label: fmtDate(p.date) })), {
+      fmt: (v, axis) => (detailMetric === 'vol' ? (axis ? Math.round(wToDisp(v)).toLocaleString('de-DE') : fmtVolume(v)) : axis ? fmtW(v) : fmtW(v, true)),
+      fmtX: (d) => fmtDate(d.toISOString()).split(', ')[1],
+    });
+  }
   root.addEventListener('click', async (e) => {
+    const mt = e.target.closest('[data-metric]');
+    if (mt) { detailMetric = mt.dataset.metric; rerender(); return; }
     const t = e.target.closest('[data-act]');
     if (!t) return;
     if (t.dataset.act === 'edit') {

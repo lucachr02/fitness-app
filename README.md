@@ -22,6 +22,16 @@ Sie läuft komplett offline, und alle Daten bleiben auf deinem Gerät.
 - Einheiten kg/lbs und km/Meilen, Dark Mode
 - **Backup** als JSON-Datei sowie **CSV-Export**
 
+## Funktionen (Phase 2)
+- **Rekorde** für Gewicht, geschätztes 1RM und Volumen, mit Meldung direkt im Training
+- **Fortschrittsdiagramm pro Übung** (1RM, Max. Gewicht, Volumen)
+- **Steigerungsvorschlag**: Wurden alle Sätze am oberen Ende des Ziels geschafft, schlägt die App mehr Gewicht vor
+- **Sätze pro Muskelgruppe** pro Woche, mit Richtwert 10–20
+- **Splits** pro Kilometer bzw. Meile, schnellster Split markiert
+- **Bestzeiten** über 1 km, 5 km, 10 km, Halbmarathon und Marathon
+- **Statistik-Seite** mit Wochen-Diagrammen und den neuen Rekorden
+- **Wochenziele** und eine 🔥 **Serie** (Wochen in Folge mit erreichtem Ziel)
+
 ## Technik
 Reines HTML, CSS und JavaScript (ES-Module) ohne Build-Schritt. Die Daten liegen in IndexedDB,
 ein Service Worker sorgt für den Offline-Betrieb.

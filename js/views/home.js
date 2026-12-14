@@ -3,6 +3,8 @@ import { D, activitiesOn, recentActivities, workoutDuration, fmtDist } from '../
 import { activeBanner } from './gym.js';
 import { activityItem, plannedItem, openPlanned, plannedOn, bindStartPlan } from './calendar.js';
 import { startWorkout } from './workout.js';
+import { goalsCard, bindGoals } from './stats.js';
+import { weekBuckets } from '../stats.js';
 import { dayKey, addDays, weekStart, WD_SHORT, fmtDateLong, fmtDurShort } from '../util.js';
 
 export function homeView(root) {
@@ -57,6 +59,9 @@ export function homeView(root) {
       </div>
     </section>
 
+    ${goalsCard(weekBuckets())}
+    <a class="btn secondary block" href="#/stats">📊 Statistik & Rekorde</a>
+
     ${recent.length ? `<h3 class="group">Zuletzt</h3>${recent.map(activityItem).join('')}` : ''}
     ${!D.plans.length && !D.workouts.length && !D.runs.length ? `
       <section class="card onboarding">
@@ -69,6 +74,7 @@ export function homeView(root) {
       </section>` : ''}`;
 
   bindStartPlan(root);
+  bindGoals(root);
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-act=free]')) startWorkout();
   });

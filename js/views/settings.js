@@ -3,9 +3,10 @@ import { D, save, flush, replaceData, isValidBackup, exercise, defaultData, RUN_
 import { rerender } from '../router.js';
 import { confirmDlg, toast, shareFile, ICON_CHEVRON } from '../ui.js';
 import { applyTheme } from '../theme.js';
+import { editGoals } from './stats.js';
 import { esc, dayKey, fmtTime, fmtNum } from '../util.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 function seg(name, value, options) {
   return `<div class="seg small">${options.map(([v, l]) => `<button class="${v === value ? 'on' : ''}" data-set="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -46,6 +47,8 @@ export function settingsView(root) {
           ${[30, 45, 60, 75, 90, 120, 150, 180, 240, 300].map((v) => `<option value="${v}" ${v === s.restSec ? 'selected' : ''}>${v < 60 ? v + ' s' : `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')} min`}</option>`).join('')}
         </select></div>
       <a class="set-line-row link" href="#/schedule"><span>Wochenplan</span>${ICON_CHEVRON}</a>
+      <button class="set-line-row link" data-act="goals"><span>Wochenziele</span>${ICON_CHEVRON}</button>
+      <a class="set-line-row link" href="#/stats"><span>Statistik & Rekorde</span>${ICON_CHEVRON}</a>
     </section>
 
     <h3 class="group">Deine Daten</h3>
@@ -77,7 +80,9 @@ export function settingsView(root) {
     if (!t) return;
     const act = t.dataset.act;
     const stamp = dayKey();
-    if (act === 'backup') {
+    if (act === 'goals') {
+      editGoals();
+    } else if (act === 'backup') {
       await flush();
       await shareFile(`fitness-backup-${stamp}.json`, JSON.stringify(D, null, 1), 'application/json');
     } else if (act === 'restore') {
