@@ -33,6 +33,10 @@ async function start() {
   initTimer();
   render();
   document.body.classList.add('ready');
+  if (sessionStorage.getItem('fa:updated')) {
+    sessionStorage.removeItem('fa:updated');
+    import('./ui.js').then(({ toast }) => toast('App wurde aktualisiert ✨'));
+  }
 }
 
 start().catch((e) => {
@@ -41,5 +45,19 @@ start().catch((e) => {
 });
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW', e));
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  // Neue Version aktiv -> einmal neu laden (Daten bleiben erhalten)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    sessionStorage.setItem('fa:updated', '1');
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // iOS lädt eine App aus dem Hintergrund nicht neu – beim Zurückkehren nach Updates schauen
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  }).catch((e) => console.warn('SW', e));
 }

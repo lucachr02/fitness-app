@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder neuen Version VERSION erhöhen, damit iPhones das Update laden.
-const VERSION = 'fitness-v1.1.0';
+const VERSION = 'fitness-v1.1.1';
 const ASSETS = [
   './',
   './index.html',
@@ -31,7 +31,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -50,7 +50,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cached = await caches.match(req, { ignoreSearch: true }) ||
       (req.mode === 'navigate' ? await caches.match('./index.html') : undefined);
-    const network = fetch(req).then((res) => {
+    // 'no-cache': am Browser-Cache vorbei beim Server nachfragen (GitHub Pages cacht sonst 10 min)
+    const network = (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' }) : fetch(req, { cache: 'no-cache' })).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));
