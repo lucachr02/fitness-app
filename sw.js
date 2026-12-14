@@ -1,0 +1,61 @@
+// Service Worker: macht die App offline nutzbar.
+// Bei jeder neuen Version VERSION erhöhen, damit iPhones das Update laden.
+const VERSION = 'fitness-v1.0.0';
+const ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/app.css',
+  './js/app.js',
+  './js/db.js',
+  './js/exercises.js',
+  './js/router.js',
+  './js/store.js',
+  './js/theme.js',
+  './js/timer.js',
+  './js/ui.js',
+  './js/util.js',
+  './js/views/calendar.js',
+  './js/views/gym.js',
+  './js/views/home.js',
+  './js/views/picker.js',
+  './js/views/runs.js',
+  './js/views/settings.js',
+  './js/views/workout.js',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Erst Netz (damit Updates sofort ankommen). Bei schlechtem Empfang (z. B. im
+// Gym-Keller) nach 2,5 s bzw. ohne Netz sofort die gespeicherte Version.
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith((async () => {
+    const cached = await caches.match(req, { ignoreSearch: true }) ||
+      (req.mode === 'navigate' ? await caches.match('./index.html') : undefined);
+    const network = fetch(req).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(VERSION).then((c) => c.put(req, copy));
+      }
+      return res;
+    });
+    if (!cached) return network;
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), 2500));
+    return Promise.race([network.catch(() => cached), timeout]);
+  })());
+});
