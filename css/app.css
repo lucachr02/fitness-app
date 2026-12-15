@@ -557,3 +557,18 @@ a.list-item { color: var(--text); }
 .check-row { display: flex; align-items: center; gap: 10px; font-size: 16px; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--run); }
 .big-btn { min-height: 56px; font-size: 18px; }
+
+/* ---------- Tastatur offen (iOS) ---------- */
+body.kb .tabbar { display: none; }
+body.kb .rest-bar {
+  top: calc(var(--vv-top, 0px) + var(--safe-t) + 6px);
+  bottom: auto;
+  padding: 5px 6px;
+  grid-template-columns: 46px 1fr 46px auto;
+}
+body.kb .rest-bar button { height: 34px; font-size: 14px; }
+body.kb .rest-bar .rest-time { font-size: 19px; }
+body.kb .rest-bar .rest-label { display: none; }
+body.kb.has-rest #main { padding-top: calc(var(--safe-t) + 70px); }
+/* Leisten auf eigener Ebene, damit iOS sie beim Scrollen nicht mitzieht */
+.tabbar, .rest-bar { transform: translateZ(0); will-change: transform; }

@@ -3,6 +3,7 @@ import { load } from './store.js';
 import { route, render } from './router.js';
 import { applyTheme } from './theme.js';
 import { initTimer } from './timer.js';
+import './viewport.js';
 import { homeView } from './views/home.js';
 import { calendarView, scheduleView } from './views/calendar.js';
 import { plansView, planEditView, gymHistoryView, exercisesView, exerciseDetailView } from './views/gym.js';
