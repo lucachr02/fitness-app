@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder neuen Version VERSION erhöhen, damit iPhones das Update laden.
-const VERSION = 'fitness-v1.2.1';
+const VERSION = 'fitness-v1.3.0';
 const ASSETS = [
   './',
   './index.html',
@@ -27,6 +27,7 @@ const ASSETS = [
   './js/views/picker.js',
   './js/views/runs.js',
   './js/views/settings.js',
+  './js/views/sports.js',
   './js/views/stats.js',
   './js/views/body.js',
   './js/views/interval.js',

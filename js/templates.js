@@ -109,11 +109,12 @@ export function applyWeekTemplate(tid, planOrNull) {
   const plan = planOrNull || createPlanFromProgram(t.program);
   const own = !!planOrNull;
   let k = 0;
-  D.settings.schedule = t.days.map((items) => items.map(([kind, v]) => {
+  const old = D.settings.schedule;
+  D.settings.schedule = t.days.map((items, i) => [...items.map(([kind, v]) => {
     if (kind === 'run') return { kind: 'run', runType: v };
     const day = own ? plan.days[k++ % plan.days.length] : plan.days[v];
     return { kind: 'gym', planId: plan.id, dayId: day.id };
-  }));
+  }), ...old[i].filter((it) => it.kind === 'sport')]);
   save();
   return plan;
 }

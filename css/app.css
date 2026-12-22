@@ -10,6 +10,9 @@
   --gym-soft: rgba(79, 91, 213, 0.12);
   --run: #0e9f6e;
   --run-soft: rgba(14, 159, 110, 0.13);
+  --sport: #c2570c;
+  --sport-soft: rgba(194, 87, 12, 0.13);
+  --on-sport: #fff;
   --done: #0e9f6e;
   --done-soft: rgba(14, 159, 110, 0.12);
   --danger: #e5484d;
@@ -33,6 +36,9 @@
   --gym-soft: rgba(124, 135, 255, 0.16);
   --run: #2fd391;
   --run-soft: rgba(47, 211, 145, 0.15);
+  --sport: #e07b28;
+  --sport-soft: rgba(224, 123, 40, 0.18);
+  --on-sport: #1a1005;
   --done: #2fd391;
   --done-soft: rgba(47, 211, 145, 0.14);
   --shadow: none;
@@ -51,7 +57,10 @@
     --gym-soft: rgba(124, 135, 255, 0.16);
     --run: #2fd391;
     --run-soft: rgba(47, 211, 145, 0.15);
-    --done: #2fd391;
+    --sport: #e07b28;
+  --sport-soft: rgba(224, 123, 40, 0.18);
+  --on-sport: #1a1005;
+  --done: #2fd391;
     --done-soft: rgba(47, 211, 145, 0.14);
     --shadow: none;
     --bar-bg: rgba(18, 21, 28, 0.86);
@@ -572,3 +581,16 @@ body.kb .rest-bar .rest-label { display: none; }
 body.kb.has-rest #main { padding-top: calc(var(--safe-t) + 70px); }
 /* Leisten auf eigener Ebene, damit iOS sie beim Scrollen nicht mitzieht */
 .tabbar, .rest-bar { transform: translateZ(0); will-change: transform; }
+
+/* ---------- Andere Aktivitäten ---------- */
+.btn.primary.sport-accent { background: var(--sport); color: var(--on-sport); }
+.act-icon.sport { background: var(--sport-soft); font-size: 20px; }
+.dot.sport { background: var(--sport); }
+.dot.sport.plan { background: transparent; color: var(--sport); }
+.chip.sport { background: var(--sport-soft); color: var(--sport); }
+.sport-form .chip.on { background: var(--sport); color: var(--on-sport); }
+.goal-fill.sport { background: var(--sport); }
+.dur-inputs.two { grid-template-columns: 1fr auto 1fr auto; }
+.quick .btn { padding: 0 6px; white-space: nowrap; }
+.stats3.four { grid-template-columns: repeat(4, auto); }
+.stats3.four b { font-size: 16px; }

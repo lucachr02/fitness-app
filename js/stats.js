@@ -141,7 +141,7 @@ export const weekKey = (x) => dayKey(weekStart(fromKey(dayKey(x))));
 export function weekBuckets() {
   const m = new Map();
   const get = (k) => {
-    if (!m.has(k)) m.set(k, { gym: 0, runs: 0, km: 0, secs: 0, days: new Set() });
+    if (!m.has(k)) m.set(k, { gym: 0, runs: 0, sports: 0, km: 0, secs: 0, days: new Set() });
     return m.get(k);
   };
   for (const w of D.workouts) {
@@ -157,6 +157,12 @@ export function weekBuckets() {
     b.secs += r.duration || 0;
     b.days.add(r.date);
   }
+  for (const s of D.sports) {
+    const b = get(weekKey(s.date));
+    b.sports++;
+    b.secs += s.duration || 0;
+    b.days.add(s.date);
+  }
   return m;
 }
 
@@ -166,22 +172,24 @@ export function lastWeeks(n, buckets = weekBuckets()) {
   for (let i = n - 1; i >= 0; i--) {
     const start = addDays(ws, -7 * i);
     const k = dayKey(start);
-    out.push({ key: k, start, ...(buckets.get(k) || { gym: 0, runs: 0, km: 0, secs: 0, days: new Set() }) });
+    out.push({ key: k, start, ...(buckets.get(k) || { gym: 0, runs: 0, sports: 0, km: 0, secs: 0, days: new Set() }) });
   }
   return out;
 }
 
 // ---------- Wochenziele & Streak ----------
 export function goals() {
-  return D.settings.goals || { gym: 0, runs: 0, km: 0 };
+  return D.settings.goals;
 }
-export const hasGoals = () => { const g = goals(); return g.gym > 0 || g.runs > 0 || g.km > 0; };
+export const hasGoals = () => { const g = goals(); return g.gym > 0 || g.runs > 0 || g.km > 0 || g.sports > 0 || g.total > 0; };
+export const sessions = (b) => b.gym + b.runs + b.sports;
 
 export function weekOk(b) {
   if (!b) return false;
   const g = goals();
-  if (!hasGoals()) return b.gym + b.runs > 0;
-  return b.gym >= (g.gym || 0) && b.runs >= (g.runs || 0) && b.km + 1e-6 >= (g.km || 0);
+  if (!hasGoals()) return sessions(b) > 0;
+  return b.gym >= (g.gym || 0) && b.runs >= (g.runs || 0) && b.km + 1e-6 >= (g.km || 0)
+    && b.sports >= (g.sports || 0) && sessions(b) >= (g.total || 0);
 }
 
 // Aufeinanderfolgende Wochen mit erreichtem Ziel. Die laufende Woche zählt mit,

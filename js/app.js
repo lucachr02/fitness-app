@@ -10,6 +10,7 @@ import { plansView, planEditView, gymHistoryView, exercisesView, exerciseDetailV
 import { activeWorkoutView, workoutDetailView, workoutEditView } from './views/workout.js';
 import { runsView, runEditView } from './views/runs.js';
 import { settingsView } from './views/settings.js';
+import { sportsView, sportEditView } from './views/sports.js';
 import { statsView } from './views/stats.js';
 import { bodyView } from './views/body.js';
 import { intervalView } from './views/interval.js';
@@ -28,6 +29,8 @@ route(/^#\/workout\/([^/]+)$/, workoutDetailView, 'gym');
 route(/^#\/runs$/, runsView, 'runs');
 route(/^#\/run\/([^/]+)(?:\/([a-z]+))?$/, runEditView, 'runs');
 route(/^#\/more$/, settingsView, 'more');
+route(/^#\/sports$/, sportsView, 'home');
+route(/^#\/sport\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/, sportEditView, 'calendar');
 route(/^#\/stats$/, statsView, 'home');
 route(/^#\/body$/, bodyView, 'home');
 route(/^#\/interval$/, intervalView, 'runs');

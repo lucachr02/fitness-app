@@ -14,6 +14,27 @@ export const RUN_TYPES = {
   other: 'Sonstiges',
 };
 
+// Andere Sportarten: id -> [Symbol, Name]. Eigene Sportarten haben die id "x:Name".
+export const SPORTS = {
+  football: ['⚽', 'Fußball'],
+  padel: ['🎾', 'Padel'],
+  tennis: ['🎾', 'Tennis'],
+  basketball: ['🏀', 'Basketball'],
+  volleyball: ['🏐', 'Volleyball'],
+  badminton: ['🏸', 'Badminton'],
+  tabletennis: ['🏓', 'Tischtennis'],
+  cycling: ['🚴', 'Radfahren'],
+  swimming: ['🏊', 'Schwimmen'],
+  hiking: ['🥾', 'Wandern'],
+  climbing: ['🧗', 'Klettern'],
+  martial: ['🥊', 'Kampfsport'],
+  yoga: ['🧘', 'Yoga'],
+  ski: ['⛷️', 'Ski'],
+};
+export const SPORT_LEVELS = { low: 'Locker', mid: 'Mittel', high: 'Hart' };
+export const sportIcon = (t) => (SPORTS[t] ? SPORTS[t][0] : '🏅');
+export const sportName = (t) => (SPORTS[t] ? SPORTS[t][1] : String(t || '').replace(/^x:/, '') || 'Sport');
+
 export const SET_TYPES = {
   n: 'Normal',
   w: 'Aufwärmen',
@@ -30,15 +51,16 @@ export function defaultData() {
       theme: 'system',
       restSec: 90,
       // Wochenplan: Index 0=Mo ... 6=So, jeweils Liste von Einträgen
-      // { kind: 'gym', planId, dayId } | { kind: 'run', runType }
+      // { kind: 'gym', planId, dayId } | { kind: 'run', runType } | { kind: 'sport', sport }
       schedule: [[], [], [], [], [], [], []],
-      goals: { gym: 0, runs: 0, km: 0 },
+      goals: { gym: 0, runs: 0, km: 0, sports: 0, total: 0 },
       weather: { mode: 'off' },
     },
     customExercises: [],
     plans: [],
     workouts: [],
     runs: [],
+    sports: [],
     body: [],
     active: null,
   };
@@ -52,7 +74,7 @@ function migrate(d) {
   if (!Array.isArray(d.settings.schedule) || d.settings.schedule.length !== 7) d.settings.schedule = def.settings.schedule;
   d.settings.goals = { ...def.settings.goals, ...(d.settings.goals || {}) };
   if (!d.settings.weather) d.settings.weather = { mode: 'off' };
-  for (const k of ['customExercises', 'plans', 'workouts', 'runs', 'body']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['customExercises', 'plans', 'workouts', 'runs', 'sports', 'body']) if (!Array.isArray(d[k])) d[k] = [];
   if (d.active === undefined) d.active = null;
   d.version = SCHEMA_VERSION;
   return d;
@@ -163,6 +185,15 @@ export function sortRuns() {
   D.runs.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 }
 
+export function sortSports() {
+  D.sports.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+}
+// Eigene Sportarten, die schon irgendwo verwendet werden
+export function customSportTypes() {
+  const used = [...D.sports.map((s) => s.type), ...D.settings.schedule.flat().filter((i) => i.kind === 'sport').map((i) => i.sport)];
+  return [...new Set(used)].filter((t) => String(t).startsWith('x:'));
+}
+
 export function workoutVolume(w) {
   let v = 0;
   for (const e of w.exercises) for (const s of e.sets) if (s.type !== 'w') v += (s.w || 0) * (s.r || 0);
@@ -208,6 +239,7 @@ export function planDay(planId, dayId) {
 }
 export function scheduleLabel(item) {
   if (item.kind === 'run') return `Lauf · ${RUN_TYPES[item.runType] || 'Lauf'}`;
+  if (item.kind === 'sport') return sportName(item.sport);
   const p = plan(item.planId);
   const d = planDay(item.planId, item.dayId);
   if (!p || !d) return 'Gelöschter Plan';
@@ -218,13 +250,15 @@ export function scheduleLabel(item) {
 export function activitiesOn(key) {
   const ws = D.workouts.filter((w) => dayKey(w.date) === key).map((w) => ({ kind: 'gym', item: w }));
   const rs = D.runs.filter((r) => r.date === key).map((r) => ({ kind: 'run', item: r }));
-  return [...ws, ...rs];
+  const ss = D.sports.filter((s) => s.date === key).map((s) => ({ kind: 'sport', item: s }));
+  return [...ws, ...rs, ...ss];
 }
 
 export function recentActivities(n = 5) {
   const all = [
     ...D.workouts.map((w) => ({ kind: 'gym', item: w, sort: w.date })),
     ...D.runs.map((r) => ({ kind: 'run', item: r, sort: r.date + 'T' + (r.time || '12:00') })),
+    ...D.sports.map((s) => ({ kind: 'sport', item: s, sort: s.date + 'T' + (s.time || '12:00') })),
   ];
   all.sort((a, b) => b.sort.localeCompare(a.sort));
   return all.slice(0, n);

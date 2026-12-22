@@ -4,12 +4,12 @@ import { MUSCLES } from '../exercises.js';
 import { rerender } from '../router.js';
 import { pageHead, sheet, toast } from '../ui.js';
 import { barChart } from '../chart.js';
-import { goals, hasGoals, weekBuckets, streak, lastWeeks, setsPerMuscle, computePRs, weekKey } from '../stats.js';
+import { goals, hasGoals, weekBuckets, streak, lastWeeks, setsPerMuscle, computePRs, sessions } from '../stats.js';
 import { weeklyKmChart } from './runs.js';
 import { heatmap } from '../heatmap.js';
 import { latestBody } from './body.js';
 import { ICON_CHEVRON } from '../ui.js';
-import { esc, dayKey, addDays, weekStart, fmtDate, fmtNum, parseNum } from '../util.js';
+import { esc, dayKey, addDays, weekStart, fmtDate, fmtDurShort, fmtNum, parseNum } from '../util.js';
 
 function bar(label, cur, goal, unit, cls) {
   const pct = Math.min(100, (cur / goal) * 100);
@@ -23,7 +23,7 @@ function bar(label, cur, goal, unit, cls) {
 // Karte mit Wochenzielen + Streak (Startseite und Statistik)
 export function goalsCard(buckets = weekBuckets()) {
   const g = goals();
-  const wk = buckets.get(dayKey(weekStart(new Date()))) || { gym: 0, runs: 0, km: 0 };
+  const wk = buckets.get(dayKey(weekStart(new Date()))) || { gym: 0, runs: 0, sports: 0, km: 0 };
   const st = streak(buckets);
   const streakTxt = st.current
     ? `🔥 <b>${st.current} ${st.current === 1 ? 'Woche' : 'Wochen'}</b> in Folge${hasGoals() ? ' Ziel erreicht' : ' aktiv'}`
@@ -31,9 +31,11 @@ export function goalsCard(buckets = weekBuckets()) {
   return `<section class="card goals-card">
     <div class="card-head"><h3>Wochenziele</h3><button class="btn link" data-act="edit-goals">${hasGoals() ? 'Ändern' : 'Festlegen'}</button></div>
     ${hasGoals() ? `
+      ${g.total ? bar('Einheiten insgesamt', sessions(wk), g.total, 'n', 'gym') : ''}
       ${g.gym ? bar('Gym-Einheiten', wk.gym, g.gym, 'n', 'gym') : ''}
       ${g.runs ? bar('Läufe', wk.runs, g.runs, 'n', 'run') : ''}
-      ${g.km ? bar('Kilometer', wk.km, g.km, 'dist', 'run') : ''}`
+      ${g.km ? bar('Kilometer', wk.km, g.km, 'dist', 'run') : ''}
+      ${g.sports ? bar('Andere Aktivitäten', wk.sports, g.sports, 'n', 'sport') : ''}`
       : '<p class="muted small">Leg fest, wie oft du pro Woche trainieren und wie weit du laufen willst.</p>'}
     <div class="streak">${streakTxt}${st.best > st.current ? `<span class="muted small"> · Rekord: ${st.best}</span>` : ''}</div>
   </section>`;
@@ -44,9 +46,11 @@ export function editGoals() {
   sheet({
     title: 'Wochenziele',
     html: `
+      <label class="field"><span>Einheiten insgesamt (Gym, Laufen und andere Sportarten)</span><input class="input" inputmode="numeric" name="total" value="${g.total || ''}" placeholder="z. B. 5"></label>
       <label class="field"><span>Gym-Einheiten pro Woche</span><input class="input" inputmode="numeric" name="gym" value="${g.gym || ''}" placeholder="z. B. 3"></label>
       <label class="field"><span>Läufe pro Woche</span><input class="input" inputmode="numeric" name="runs" value="${g.runs || ''}" placeholder="z. B. 3"></label>
       <label class="field"><span>Kilometer pro Woche (${dUnit()})</span><input class="input" inputmode="decimal" name="km" value="${g.km ? fmtNum(dToDisp(g.km), 1) : ''}" placeholder="z. B. 25"></label>
+      <label class="field"><span>Andere Aktivitäten pro Woche</span><input class="input" inputmode="numeric" name="sports" value="${g.sports || ''}" placeholder="z. B. 1"></label>
       <p class="muted small">Leer lassen = kein Ziel. Die Serie 🔥 zählt die Wochen, in denen du alle Ziele erreichst.</p>
       <button class="btn primary block" data-save>Speichern</button>`,
     onMount: (body, close) => {
@@ -54,7 +58,7 @@ export function editGoals() {
         const n = (k) => Math.max(0, parseInt(body.querySelector(`[name=${k}]`).value, 10) || 0);
         const kmDisp = parseNum(body.querySelector('[name=km]').value);
         const km = Number.isNaN(kmDisp) ? 0 : dUnit() === 'mi' ? kmDisp * 1.609344 : kmDisp;
-        D.settings.goals = { gym: n('gym'), runs: n('runs'), km: Math.max(0, km) };
+        D.settings.goals = { gym: n('gym'), runs: n('runs'), km: Math.max(0, km), sports: n('sports'), total: n('total') };
         save();
         close();
         toast('Ziele gespeichert');
@@ -88,6 +92,7 @@ export function statsView(root) {
   const recentPRs = prs.filter((p) => p.workout.date >= since).reverse().slice(0, 10);
 
   const totalKm = D.runs.reduce((a, r) => a + (r.distance || 0), 0);
+  const sportSecs = D.sports.reduce((a, s) => a + s.duration, 0);
   const totalVol = D.workouts.reduce((a, w) => a + workoutVolume(w), 0);
 
   root.innerHTML = `
@@ -115,6 +120,11 @@ export function statsView(root) {
       <div class="grow"><b>Körpergewicht</b><span class="muted small">${latestBody() ? `${fmtW(latestBody().w, true)} · ${fmtDate(latestBody().date)}` : 'Noch nicht eingetragen'}</span></div>${ICON_CHEVRON}
     </a>
 
+    <a class="card act-item" href="#/sports">
+      <span class="act-icon sport">⚽</span>
+      <div class="grow"><b>Andere Aktivitäten</b><span class="muted small">${D.sports.length ? `${D.sports.length}× · ${fmtDurShort(sportSecs)}` : 'Fußball, Padel, Radfahren …'}</span></div>${ICON_CHEVRON}
+    </a>
+
     <h3 class="group">Gym-Einheiten pro Woche</h3>
     <section class="card"><div class="chart-host" data-chart="gym"></div></section>
 
@@ -134,6 +144,8 @@ export function statsView(root) {
       <div><b>${fmtVolume(totalVol)}</b><span>bewegt</span></div>
       <div><b>${D.runs.length}</b><span>Läufe</span></div>
       <div><b>${fmtDist(totalKm)}</b><span>gelaufen</span></div>
+      <div><b>${D.sports.length}</b><span>Andere Aktivitäten</span></div>
+      <div><b>${fmtDurShort(sportSecs)}</b><span>Sportzeit</span></div>
     </section>`;
 
   heatmap(root.querySelector('.hm-host'), new Map(MUSCLES.map((m) => [m, (msets.get(m) || 0) / div])));

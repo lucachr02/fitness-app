@@ -1,15 +1,32 @@
 // Kalender (Monat) + Wochenplan-Editor
-import { D, save, activitiesOn, scheduleLabel, RUN_TYPES, exercise, workoutDuration, fmtDist, fmtPace, workoutVolume, fmtVolume } from '../store.js';
+import { D, save, activitiesOn, scheduleLabel, RUN_TYPES, exercise, workoutDuration, fmtDist, fmtPace, workoutVolume, fmtVolume, SPORTS, sportIcon, sportName, customSportTypes } from '../store.js';
 import { rerender } from '../router.js';
 import { actionSheet, pageHead, ICON_CHEVRON, ICON_DUMBBELL, ICON_RUN } from '../ui.js';
 import { esc, dayKey, fromKey, addDays, weekStart, weekdayIdx, WD_SHORT, WD_LONG, MONTHS, fmtDate, fmtDurShort, fmtDur } from '../util.js';
 import { startWorkout } from './workout.js';
 import { runTypeBadge } from './runs.js';
+import { sportItem, askCustomSport } from './sports.js';
 import { WEEK_TEMPLATES, PROGRAMS, applyWeekTemplate } from '../templates.js';
 import { confirmDlg, toast } from '../ui.js';
 
 let monthOffset = 0;
 let selected = dayKey();
+
+// Tag im Kalender auswählen (und den passenden Monat zeigen)
+export function selectDay(key) {
+  const now = new Date();
+  const d = fromKey(key);
+  selected = key;
+  monthOffset = (d.getFullYear() - now.getFullYear()) * 12 + d.getMonth() - now.getMonth();
+}
+
+// Punkte eines Tages: erledigt = gefüllt, geplant = Ring
+export function dayDots(acts, plan) {
+  return ['gym', 'run', 'sport'].map((k) => {
+    if (acts.some((a) => a.kind === k)) return `<i class="dot ${k}"></i>`;
+    return plan.some((p) => p.kind === k) ? `<i class="dot ${k} plan"></i>` : '';
+  }).join('');
+}
 
 export function plannedOn(key) {
   return D.settings.schedule[weekdayIdx(fromKey(key))] || [];
@@ -24,6 +41,7 @@ export function activityItem(a) {
       <div class="grow"><b>${esc(w.name)}</b>
       <span class="muted small">${dur ? fmtDurShort(dur) + ' · ' : ''}${fmtVolume(workoutVolume(w))} · ${w.exercises.length} ${w.exercises.length === 1 ? 'Übung' : 'Übungen'}</span></div>${ICON_CHEVRON}</a>`;
   }
+  if (a.kind === 'sport') return sportItem(a.item);
   const r = a.item;
   return `<a class="card act-item run" href="#/run/${r.id}">
     <span class="act-icon run">${ICON_RUN}</span>
@@ -38,6 +56,11 @@ export function plannedItem(it, key) {
       <div class="grow"><b>${esc(scheduleLabel(it))}</b><span class="muted small">Geplant</span></div>
       ${isToday ? `<button class="btn primary sm" data-start-plan="${esc(it.planId)}" data-start-day="${esc(it.dayId)}">Start</button>` : ''}</div>`;
   }
+  if (it.kind === 'sport') {
+    return `<div class="card planned sport"><span class="act-icon sport">${sportIcon(it.sport)}</span>
+      <div class="grow"><b>${esc(scheduleLabel(it))}</b><span class="muted small">Geplant</span></div>
+      ${isToday ? `<a class="btn primary sm sport-accent" href="#/sport/new/${esc(encodeURIComponent(it.sport))}">Eintragen</a>` : ''}</div>`;
+  }
   return `<div class="card planned run"><span class="act-icon run">${ICON_RUN}</span>
     <div class="grow"><b>${esc(scheduleLabel(it))}</b><span class="muted small">Geplant</span></div>
     ${isToday ? `<a class="btn primary sm run-accent" href="#/run/new/${esc(it.runType)}">Eintragen</a>` : ''}</div>`;
@@ -46,11 +69,17 @@ export function plannedItem(it, key) {
 // Geplante Einträge, die noch nicht erledigt sind
 export function openPlanned(key) {
   const acts = activitiesOn(key);
-  const gymDone = acts.filter((a) => a.kind === 'gym').length;
-  const runDone = acts.filter((a) => a.kind === 'run').length;
-  let g = 0;
-  let r = 0;
-  return plannedOn(key).filter((it) => (it.kind === 'gym' ? ++g > gymDone : ++r > runDone));
+  // Andere Sportarten gelten nur als erledigt, wenn genau diese Sportart eingetragen ist
+  const left = {};
+  for (const a of acts) {
+    const k = a.kind === 'sport' ? `sport:${a.item.type}` : a.kind;
+    left[k] = (left[k] || 0) + 1;
+  }
+  return plannedOn(key).filter((it) => {
+    const k = it.kind === 'sport' ? `sport:${it.sport}` : it.kind;
+    left[k] = (left[k] || 0) - 1;
+    return left[k] < 0;
+  });
 }
 
 export function bindStartPlan(root) {
@@ -71,14 +100,10 @@ export function calendarView(root) {
     if (i >= 35 && d.getMonth() !== first.getMonth()) break;
     const k = dayKey(d);
     const acts = activitiesOn(k);
-    const gym = acts.some((a) => a.kind === 'gym');
-    const run = acts.some((a) => a.kind === 'run');
     const plan = k >= todayKey ? plannedOn(k) : [];
-    const pGym = !gym && plan.some((p) => p.kind === 'gym');
-    const pRun = !run && plan.some((p) => p.kind === 'run');
     cells.push(`<button class="cal-cell ${d.getMonth() !== first.getMonth() ? 'other' : ''} ${k === todayKey ? 'today' : ''} ${k === selected ? 'sel' : ''}" data-day="${k}">
       <span class="num">${d.getDate()}</span>
-      <span class="dots">${gym ? '<i class="dot gym"></i>' : pGym ? '<i class="dot gym plan"></i>' : ''}${run ? '<i class="dot run"></i>' : pRun ? '<i class="dot run plan"></i>' : ''}</span>
+      <span class="dots">${dayDots(acts, plan)}</span>
     </button>`);
   }
   const acts = activitiesOn(selected);
@@ -94,12 +119,13 @@ export function calendarView(root) {
       </div>
       <div class="cal-grid wd">${WD_SHORT.map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="cal-grid">${cells.join('')}</div>
-      <div class="legend"><span><i class="dot gym"></i>Gym</span><span><i class="dot run"></i>Lauf</span><span><i class="dot gym plan"></i>geplant</span></div>
+      <div class="legend"><span><i class="dot gym"></i>Gym</span><span><i class="dot run"></i>Lauf</span><span><i class="dot sport"></i>Andere</span><span><i class="dot gym plan"></i>geplant</span></div>
     </section>
     <h3 class="group">${fmtDate(selected)}</h3>
     ${acts.map(activityItem).join('')}
     ${open.map((it) => plannedItem(it, selected)).join('')}
     ${!acts.length && !open.length ? '<p class="empty small">Nichts eingetragen.</p>' : ''}
+    ${selected <= todayKey ? `<a class="btn secondary block" href="#/sport/new/-/${selected}">+ Andere Aktivität eintragen</a>` : ''}
     <a class="btn secondary block" href="#/schedule">Wochenplan bearbeiten</a>`;
 
   root.addEventListener('click', (e) => {
@@ -107,9 +133,7 @@ export function calendarView(root) {
     if (nav) { monthOffset += Number(nav.dataset.nav); rerender(); return; }
     const day = e.target.closest('[data-day]');
     if (day) {
-      selected = day.dataset.day;
-      const d = fromKey(selected);
-      monthOffset = (d.getFullYear() - today.getFullYear()) * 12 + d.getMonth() - today.getMonth();
+      selectDay(day.dataset.day);
       rerender();
     }
   });
@@ -148,7 +172,7 @@ export function scheduleView(root) {
         if (!v) return;
         if (v !== '__new') plan = D.plans.find((p) => p.id === v);
       }
-      if (sch.some((d) => d.length) && !(await confirmDlg('Deinen aktuellen Wochenplan ersetzen?', { ok: 'Ersetzen' }))) return;
+      if (sch.some((d) => d.length) && !(await confirmDlg('Gym- und Lauftage im Wochenplan ersetzen? Andere Sportarten bleiben stehen.', { ok: 'Ersetzen' }))) return;
       const used = applyWeekTemplate(tid, plan);
       toast(plan ? 'Wochenplan angelegt' : `Wochenplan + Plan „${used.name}“ angelegt`);
       rerender();
@@ -168,7 +192,16 @@ export function scheduleView(root) {
     const opts = [];
     for (const p of D.plans) for (const d of p.days) opts.push({ label: `🏋️ ${d.name}`, sub: p.name, value: { kind: 'gym', planId: p.id, dayId: d.id } });
     for (const [k, l] of Object.entries(RUN_TYPES)) if (k !== 'other') opts.push({ label: `🏃 Lauf · ${l}`, value: { kind: 'run', runType: k } });
-    const v = await actionSheet(`${WD_LONG[i]}: hinzufügen`, opts);
+    opts.push({ label: '⚽ Andere Sportart …', sub: 'Fußball, Padel, Radfahren …', value: 'sport' });
+    let v = await actionSheet(`${WD_LONG[i]}: hinzufügen`, opts);
+    if (v === 'sport') {
+      let t = await actionSheet('Sportart', [
+        ...[...Object.keys(SPORTS), ...customSportTypes()].map((k) => ({ label: `${sportIcon(k)} ${sportName(k)}`, value: k })),
+        { label: '+ Eigene Sportart', value: '__new' },
+      ]);
+      if (t === '__new') t = await askCustomSport();
+      v = t ? { kind: 'sport', sport: t } : null;
+    }
     if (!v) return;
     sch[i].push(v);
     save();

@@ -1,5 +1,5 @@
 // "Mehr": Einstellungen, Backup, Export
-import { D, save, flush, replaceData, isValidBackup, exercise, defaultData, RUN_TYPES, SET_TYPES } from '../store.js';
+import { D, save, flush, replaceData, isValidBackup, exercise, defaultData, RUN_TYPES, SET_TYPES, sportName, SPORT_LEVELS } from '../store.js';
 import { rerender } from '../router.js';
 import { confirmDlg, toast, shareFile, ICON_CHEVRON } from '../ui.js';
 import { applyTheme } from '../theme.js';
@@ -7,7 +7,7 @@ import { editGoals } from './stats.js';
 import { geocode } from '../weather.js';
 import { esc, dayKey, fmtTime, fmtNum } from '../util.js';
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 
 function seg(name, value, options) {
   return `<div class="seg small">${options.map(([v, l]) => `<button class="${v === value ? 'on' : ''}" data-set="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -67,11 +67,12 @@ export function settingsView(root) {
     <h3 class="group">Deine Daten</h3>
     <section class="card settings">
       <p class="muted small">Alle Daten liegen nur auf diesem iPhone. Mach ab und zu ein Backup (z.&nbsp;B. in iCloud Drive über „In Dateien sichern“).</p>
-      <p class="small">${D.workouts.length} Workouts · ${D.runs.length} Läufe · ${D.plans.length} Pläne</p>
+      <p class="small">${D.workouts.length} Workouts · ${D.runs.length} Läufe · ${D.sports.length} andere Aktivitäten · ${D.plans.length} Pläne</p>
       <button class="btn secondary block" data-act="backup">Backup exportieren</button>
       <button class="btn ghost block" data-act="restore">Backup wiederherstellen</button>
       <button class="btn ghost block" data-act="csv-gym">Workouts als CSV (Excel)</button>
       <button class="btn ghost block" data-act="csv-run">Läufe als CSV (Excel)</button>
+      <button class="btn ghost block" data-act="csv-sport">Andere Aktivitäten als CSV (Excel)</button>
       <input type="file" accept="application/json,.json" hidden data-file>
     </section>
 
@@ -142,6 +143,10 @@ export function settingsView(root) {
         rows.push([r.date, r.time || '', RUN_TYPES[r.type], fmtNum(r.distance), r.duration, `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')}`, r.notes || '']);
       }
       await shareFile(`laeufe-${stamp}.csv`, csv(rows), 'text/csv');
+    } else if (act === 'csv-sport') {
+      const rows = [['Datum', 'Uhrzeit', 'Sportart', 'Dauer (min)', 'Intensität', 'Notizen']];
+      for (const r of D.sports) rows.push([r.date, r.time || '', sportName(r.type), Math.round(r.duration / 60), SPORT_LEVELS[r.level] || '', r.notes || '']);
+      await shareFile(`aktivitaeten-${stamp}.csv`, csv(rows), 'text/csv');
     } else if (act === 'wipe') {
       if (!(await confirmDlg('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.', { ok: 'Alles löschen', danger: true }))) return;
       if (!(await confirmDlg('Letzte Chance: Hast du ein Backup? Wirklich löschen?', { ok: 'Ja, löschen', danger: true }))) return;

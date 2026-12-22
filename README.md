@@ -41,6 +41,10 @@ Sie läuft komplett offline, und alle Daten bleiben auf deinem Gerät.
 - **Wetter beim Lauf** über Open-Meteo (Stadt oder Standort)
 - **Körpergewicht** mit Verlauf
 
+## Andere Aktivitäten
+- **Fußball, Padel, Radfahren usw.** (und eigene Sportarten) mit Dauer und Intensität eintragen
+- Erscheinen im Kalender, im Wochenplan, in der Statistik und zählen für Wochenziele und Serie
+
 ## Technik
 Reines HTML, CSS und JavaScript (ES-Module) ohne Build-Schritt. Die Daten liegen in IndexedDB,
 ein Service Worker sorgt für den Offline-Betrieb.
