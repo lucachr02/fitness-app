@@ -594,3 +594,5 @@ body.kb.has-rest #main { padding-top: calc(var(--safe-t) + 70px); }
 .quick .btn { padding: 0 6px; white-space: nowrap; }
 .stats3.four { grid-template-columns: repeat(4, auto); }
 .stats3.four b { font-size: 16px; }
+.split-row { grid-template-columns: 1fr 84px 1.7fr; }
+.split-row .split-pace { text-align: left; white-space: nowrap; }

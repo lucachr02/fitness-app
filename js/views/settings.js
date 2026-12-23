@@ -7,7 +7,7 @@ import { editGoals } from './stats.js';
 import { geocode } from '../weather.js';
 import { esc, dayKey, fmtTime, fmtNum } from '../util.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 function seg(name, value, options) {
   return `<div class="seg small">${options.map(([v, l]) => `<button class="${v === value ? 'on' : ''}" data-set="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;

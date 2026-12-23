@@ -27,7 +27,7 @@ Sie läuft komplett offline, und alle Daten bleiben auf deinem Gerät.
 - **Fortschrittsdiagramm pro Übung** (1RM, Max. Gewicht, Volumen)
 - **Steigerungsvorschlag**: Wurden alle Sätze am oberen Ende des Ziels geschafft, schlägt die App mehr Gewicht vor
 - **Sätze pro Muskelgruppe** pro Woche, mit Richtwert 10–20
-- **Splits** pro Kilometer bzw. Meile, schnellster Split markiert
+- **Splits**: Pace pro Kilometer bzw. Meile, schnellster Split markiert
 - **Bestzeiten** über 1 km, 5 km, 10 km, Halbmarathon und Marathon
 - **Statistik-Seite** mit Wochen-Diagrammen und den neuen Rekorden
 - **Wochenziele** und eine 🔥 **Serie** (Wochen in Folge mit erreichtem Ziel)

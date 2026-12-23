@@ -1,5 +1,5 @@
 // Laufen: Liste + Lauf eintragen/bearbeiten
-import { D, save, sortRuns, RUN_TYPES, fmtDist, fmtPace, dFromDisp, dToDisp, dUnit } from '../store.js';
+import { D, save, sortRuns, RUN_TYPES, fmtDist, fmtPace, dFromDisp, dToDisp, dUnit, splitTotal } from '../store.js';
 import { go, rerender } from '../router.js';
 import { confirmDlg, toast, pageHead, ICON_CHEVRON } from '../ui.js';
 import { esc, uid, dayKey, fmtDate, fmtDur, monthKey, fmtMonth, weekStart, fmtNum, pad } from '../util.js';
@@ -133,7 +133,7 @@ export function runEditView(root, id, presetType) {
         </div>
       </div>
       <div class="pace-out">Pace: <b>${fmtPace(r.distance, r.duration)}</b></div>
-      <div class="field"><span>Splits (optional)</span><div class="splits"></div></div>
+      <div class="field"><span>Pace pro ${(r.splitUnit || dUnit()) === 'km' ? 'Kilometer' : 'Meile'} (optional)</span><div class="splits"></div></div>
       <div class="field"><span>Wetter</span><div class="weather-box"></div></div>
       <label class="field"><span>Notizen</span><textarea class="input" data-f="notes" rows="3" placeholder="Wie lief’s? Strecke, Gefühl, Wetter…">${esc(r.notes || '')}</textarea></label>
     </section>
@@ -148,34 +148,52 @@ export function runEditView(root, id, presetType) {
     root.querySelector('.pace-out b').textContent = fmtPace(r.distance, r.duration);
   };
 
+  // Länge des Splits i: 1 für volle Kilometer, sonst der angefangene Rest
   const splitDist = (i) => {
-    const total = dToDisp(r.distance || 0);
+    const total = splitTotal(r);
     const full = Math.floor(total + 1e-6);
-    return i < full ? 1 : Math.max(0, total - full);
+    if (i < full) return 1;
+    return i === full && total - full > 1e-6 ? total - full : 0;
   };
   const drawSplits = () => {
     const el = root.querySelector('.splits');
     const sp = r.splits || [];
     if (!sp.length) {
-      el.innerHTML = '<button class="btn link" data-act="gen-splits">+ Zeiten pro ' + (dUnit() === 'km' ? 'Kilometer' : 'Meile') + ' eintragen</button>';
+      el.innerHTML = `<button class="btn link" data-act="gen-splits">+ Pace pro ${dUnit() === 'km' ? 'Kilometer' : 'Meile'} eintragen</button>`;
       return;
     }
     const unit = r.splitUnit || dUnit();
-    const vals = sp.map((t, i) => (t && splitDist(i) ? t / splitDist(i) : null));
-    const valid = vals.filter(Boolean);
-    const fastest = valid.length > 1 ? Math.min(...valid) : null;
-    const sum = sp.reduce((a, t) => a + (t || 0), 0);
     el.innerHTML = sp.map((t, i) => {
       const d = splitDist(i);
-      const label = d === 1 || !d ? `${unit === 'km' ? 'Km' : 'Meile'} ${i + 1}` : `${unit === 'km' ? 'Km' : 'Meile'} ${i + 1} (${fmtNum(d, 2)})`;
-      const pace = vals[i] ? `${Math.floor(Math.round(vals[i]) / 60)}:${pad(Math.round(vals[i]) % 60)} /${unit}` : '';
-      return `<div class="split-row ${vals[i] && vals[i] === fastest ? 'fast' : ''}" data-i="${i}">
+      const label = `${unit === 'km' ? 'Km' : 'Meile'} ${i + 1}${d > 0 && d < 1 ? ` (${fmtNum(d, 2)})` : ''}`;
+      return `<div class="split-row" data-i="${i}">
         <span class="muted">${label}</span>
-        <input class="input num" inputmode="numeric" data-f="split" value="${t ? fmtDur(t) : ''}" placeholder="5:00" aria-label="Zeit ${label}">
-        <span class="split-pace">${pace}${vals[i] && vals[i] === fastest ? ' ⚡' : ''}</span>
+        <input class="input num" inputmode="numeric" data-f="split" value="${t ? fmtDur(t) : ''}" placeholder="5:00" aria-label="Pace ${label}">
+        <span class="split-pace"></span>
       </div>`;
-    }).join('') + `<div class="split-sum muted small">Summe ${fmtDur(sum)}${r.duration ? (Math.abs(sum - r.duration) <= 2 ? ' ✓ passt zur Gesamtzeit' : ` · Gesamtzeit ${fmtDur(r.duration)}`) : ''}</div>
+    }).join('') + `<div class="split-sum muted small"></div>
       <div class="row gap"><button class="btn link" data-act="add-split">+ Split</button><button class="btn link danger-text" data-act="clear-splits">Splits entfernen</button></div>`;
+    updateSplits();
+  };
+  // Nur die Ausgaben auffrischen: Felder bleiben stehen, die Tastatur bleibt offen
+  const updateSplits = () => {
+    const unit = r.splitUnit || dUnit();
+    const used = r.splits.map((t, i) => (t && splitDist(i) ? t : null));
+    const valid = used.filter(Boolean);
+    const fastest = valid.length > 1 ? Math.min(...valid) : null;
+    let sum = 0;
+    root.querySelectorAll('.split-row').forEach((row, i) => {
+      const d = splitDist(i);
+      const t = used[i];
+      const fast = !!t && t === fastest;
+      if (t) sum += t * d;
+      row.classList.toggle('fast', fast);
+      row.querySelector('.split-pace').textContent = !d ? 'über der Distanz'
+        : t ? `/${unit}${d < 1 ? ` · Zeit ${fmtDur(t * d)}` : ''}${fast ? ' ⚡' : ''}` : `/${unit}`;
+    });
+    // Paces sind auf ganze Sekunden gerundet, daher etwas Spielraum
+    const fits = Math.abs(sum - r.duration) <= 2 + valid.length / 2;
+    root.querySelector('.split-sum').textContent = `Errechnete Zeit ${fmtDur(sum)}${r.duration ? (fits ? ' ✓ passt zur Gesamtzeit' : ` · Gesamtzeit ${fmtDur(r.duration)}`) : ''}`;
   };
   drawSplits();
 
@@ -196,20 +214,8 @@ export function runEditView(root, id, presetType) {
     if (e.target.dataset.f !== 'split') return;
     const i = Number(e.target.closest('[data-i]').dataset.i);
     r.splits[i] = parseClock(e.target.value);
-    drawSplits();
-
-  const drawWeather = (loading = false) => {
-    const el = root.querySelector('.weather-box');
-    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
-    if (r.weather) {
-      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
-    } else if (weatherOn()) {
-      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
-    } else {
-      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
-    }
-  };
-  drawWeather();
+    e.target.value = r.splits[i] ? fmtDur(r.splits[i]) : '';
+    updateSplits();
   });
 
   root.addEventListener('input', (e) => {
@@ -247,59 +253,21 @@ export function runEditView(root, id, presetType) {
       const n = Math.min(100, Math.ceil(dToDisp(r.distance) - 1e-6));
       r.splits = Array.from({ length: n }, () => null);
       r.splitUnit = dUnit();
+      r.splitPace = true;
       drawSplits();
-
-  const drawWeather = (loading = false) => {
-    const el = root.querySelector('.weather-box');
-    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
-    if (r.weather) {
-      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
-    } else if (weatherOn()) {
-      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
-    } else {
-      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
-    }
-  };
-  drawWeather();
       root.querySelector('[data-f=split]')?.focus();
     } else if (t.dataset.act === 'add-split') {
       r.splits.push(null);
       drawSplits();
-
-  const drawWeather = (loading = false) => {
-    const el = root.querySelector('.weather-box');
-    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
-    if (r.weather) {
-      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
-    } else if (weatherOn()) {
-      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
-    } else {
-      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
-    }
-  };
-  drawWeather();
     } else if (t.dataset.act === 'clear-splits') {
       delete r.splits;
-      delete r.splitUnit;
+      delete r.splitUnit; delete r.splitPace;
       drawSplits();
-
-  const drawWeather = (loading = false) => {
-    const el = root.querySelector('.weather-box');
-    if (loading) { el.innerHTML = '<span class="muted">Wetter wird geladen …</span>'; return; }
-    if (r.weather) {
-      el.innerHTML = `<div class="row gap"><span class="grow">${weatherLong(r.weather)}</span><button class="btn link" data-act="weather">↻</button></div>`;
-    } else if (weatherOn()) {
-      el.innerHTML = `<button class="btn link" data-act="weather">🌤️ Wetter laden</button>${isNew ? '<span class="muted small"> (wird beim Speichern automatisch geladen)</span>' : ''}`;
-    } else {
-      el.innerHTML = '<span class="muted small">Unter <a href="#/more">Mehr → Wetter</a> einen Ort festlegen, dann wird das Wetter zu jedem Lauf gespeichert.</span>';
-    }
-  };
-  drawWeather();
     } else if (t.dataset.act === 'save') {
       if (!r.date) { toast('Bitte ein Datum wählen'); return; }
       if (!r.distance || r.distance <= 0) { toast('Bitte die Distanz eintragen'); return; }
       if (!r.duration) { toast('Bitte die Zeit eintragen'); return; }
-      if (r.splits && !r.splits.some(Boolean)) { delete r.splits; delete r.splitUnit; }
+      if (r.splits && !r.splits.some(Boolean)) { delete r.splits; delete r.splitUnit; delete r.splitPace; }
       const others = D.runs.filter((x) => x.id !== id);
       const before = bestTimes(others);
       const saved = { ...r, id: isNew ? uid() : id };

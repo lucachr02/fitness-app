@@ -68,6 +68,27 @@ export function defaultData() {
 
 export let D = null;
 
+// Laufdistanz in der Einheit, in der die Splits eingetragen wurden
+export function splitTotal(r) {
+  return (r.distance || 0) / ((r.splitUnit || D.settings.distUnit) === 'mi' ? KM_PER_MI : 1);
+}
+
+// Splits speichern seit v1.3.1 die Pace statt der Zeit. Bei vollen Kilometern ist
+// das dasselbe. Beim angefangenen letzten Kilometer steht in alten Läufen entweder
+// schon die Pace oder die echte Zeit: Es gilt, was besser zum übrigen Lauf passt.
+function splitsToPace(r) {
+  if (!Array.isArray(r.splits) || r.splitPace) return;
+  r.splitPace = true;
+  const total = (r.distance || 0) / (r.splitUnit === 'mi' ? KM_PER_MI : 1);
+  const full = Math.floor(total + 1e-6);
+  const rest = total - full;
+  const v = r.splits[full];
+  if (!v || rest <= 1e-6) return;
+  const others = r.splits.slice(0, full).filter(Boolean);
+  const ref = others.length ? others.reduce((a, t) => a + t, 0) / others.length : r.duration / total;
+  if (Math.abs(Math.log(v / rest / ref)) < Math.abs(Math.log(v / ref))) r.splits[full] = v / rest;
+}
+
 function migrate(d) {
   const def = defaultData();
   d.settings = { ...def.settings, ...(d.settings || {}) };
@@ -75,6 +96,7 @@ function migrate(d) {
   d.settings.goals = { ...def.settings.goals, ...(d.settings.goals || {}) };
   if (!d.settings.weather) d.settings.weather = { mode: 'off' };
   for (const k of ['customExercises', 'plans', 'workouts', 'runs', 'sports', 'body']) if (!Array.isArray(d[k])) d[k] = [];
+  d.runs.forEach(splitsToPace);
   if (d.active === undefined) d.active = null;
   d.version = SCHEMA_VERSION;
   return d;
